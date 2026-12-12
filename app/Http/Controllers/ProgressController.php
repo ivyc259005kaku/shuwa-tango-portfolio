@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Sign;
 use App\Services\LearningStats;
 use Illuminate\Http\Request;
 
@@ -38,25 +37,11 @@ class ProgressController extends Controller
 
     /**
      * 苦手単語一覧表示
-     * 判定ロジック：各単語の直近の回答が不正解のものを「苦手」とする
+     * 判定ロジック：各単語の直近の回答が不正解のものを「苦手」とする（LearningStats。ホームと共通）
      */
     public function weakWords(Request $request)
     {
-        $userId = $request->user()->id;
-
-        $latestResults = \App\Models\QuizResult::where('user_id', $userId)
-            ->orderBy('answered_at')
-            ->get()
-            ->groupBy('sign_id')
-            ->map(fn ($results) => $results->last());
-
-        $weakSignIds = $latestResults
-            ->filter(fn ($result) => ! $result->is_correct)
-            ->keys();
-
-        $weakSigns = Sign::with('words')
-            ->whereIn('id', $weakSignIds)
-            ->get();
+        $weakSigns = (new LearningStats($request->user()->id))->weakSigns();
 
         return view('progress.weak_words', compact('weakSigns'));
     }

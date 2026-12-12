@@ -15,3 +15,17 @@ document.addEventListener('click', (event) => {
 });
 
 document.addEventListener('DOMContentLoaded', syncThemeButtons);
+
+// パスワード欄の表示・非表示（components/password-input.blade.php）
+document.addEventListener('click', (event) => {
+    const button = event.target.closest('[data-password-toggle]');
+    if (!button) return;
+    const input = document.getElementById(button.dataset.passwordToggle);
+    if (!input) return;
+    const show = input.type === 'password';
+    input.type = show ? 'text' : 'password';
+    button.setAttribute('aria-pressed', show ? 'true' : 'false');
+    button.setAttribute('aria-label', show ? 'パスワードを隠す' : 'パスワードを表示する');
+    button.querySelector('[data-eye-open]').classList.toggle('hidden', show);
+    button.querySelector('[data-eye-closed]').classList.toggle('hidden', !show);
+});

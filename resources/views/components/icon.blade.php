@@ -3,7 +3,11 @@
     使い方: <x-icon name="home" class="size-6" />  装飾用なので aria-hidden。意味はボタンの文字や aria-label で伝える
 --}}
 @props(['name', 'stroke' => 2])
-<svg {{ $attributes->merge(['class' => 'size-6 shrink-0']) }} viewBox="0 0 24 24" fill="none" stroke="currentColor"
+@php
+    // 大きさ（size-◯）の指定がなければ size-6。両方付くとどちらが効くかが CSS の順番しだいになるため
+    $defaultClass = str_contains((string) $attributes->get('class'), 'size-') ? 'shrink-0' : 'size-6 shrink-0';
+@endphp
+<svg {{ $attributes->merge(['class' => $defaultClass]) }} viewBox="0 0 24 24" fill="none" stroke="currentColor"
      stroke-width="{{ $stroke }}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
     @switch($name)
         @case('home')<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/>@break

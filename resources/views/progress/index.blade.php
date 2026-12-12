@@ -1,51 +1,48 @@
 @extends('layouts.app')
 
+@section('title', '進み具合')
+@section('nav', 'progress')
+
 @section('content')
-<div class="max-w-md mx-auto space-y-6">
-    <h2 class="text-xl font-bold text-center">学習進捗</h2>
+<div class="flex flex-col gap-5">
+    <header class="flex flex-col gap-1.5">
+        <p class="text-[13px] tracking-[0.04em] text-ink-sub">手話単語学習</p>
+        <h1 class="heading text-[23px]">進み具合</h1>
+    </header>
 
-    <div class="text-center">
-        <p class="text-3xl font-bold text-blue-600">{{ $mastered }} / {{ $total }} 問 習得済み</p>
-        <p class="text-gray-500 dark:text-gray-300 text-sm mt-1">全体の {{ $masteredPercent }}%</p>
-    </div>
+    <section class="card flex flex-col items-center gap-2 p-6 text-center" aria-labelledby="progress-summary">
+        <p id="progress-summary" class="heading text-[28px] leading-none">
+            {{ $mastered }}<span class="text-base text-ink-sub"> / {{ $total }}語 習得済み</span>
+        </p>
+        <p class="text-sm text-ink-sub">全体の {{ $masteredPercent }}%</p>
 
-    {{-- 進捗バー --}}
-    <div class="w-full h-6 bg-gray-200 flex overflow-hidden">
-        <div class="bg-blue-500 h-full" style="width: {{ $masteredPercent }}%"></div>
-        <div class="bg-yellow-400 h-full" style="width: {{ $learningPercent }}%"></div>
-    </div>
+        {{-- 進捗バー（習得済み＝青、学習中＝ピンク、残り＝下地） --}}
+        <div class="mt-3 flex h-3 w-full overflow-hidden rounded-full bg-chart-rest" role="img"
+             aria-label="習得済み{{ $mastered }}語、学習中{{ $learning }}語、未学習{{ $unlearned }}語">
+            <div class="h-full bg-primary" style="width: {{ $masteredPercent }}%"></div>
+            <div class="h-full bg-chart-learning" style="width: {{ $learningPercent }}%"></div>
+        </div>
+    </section>
 
     {{-- 内訳 --}}
-    <div class="space-y-2">
-        <div class="flex items-center justify-between border-2 border-gray-300 px-4 py-3">
-            <span class="flex items-center gap-2">
-                <span class="w-3 h-3 bg-blue-500 inline-block"></span>
-                習得済み
-            </span>
-            <span>{{ $mastered }} 問</span>
-        </div>
-        <div class="flex items-center justify-between border-2 border-gray-300 px-4 py-3">
-            <span class="flex items-center gap-2">
-                <span class="w-3 h-3 bg-yellow-400 inline-block"></span>
-                学習中
-            </span>
-            <span>{{ $learning }} 問</span>
-        </div>
-        <div class="flex items-center justify-between border-2 border-gray-300 px-4 py-3">
-            <span class="flex items-center gap-2">
-                <span class="w-3 h-3 bg-gray-300 inline-block"></span>
-                未学習
-            </span>
-            <span>{{ $unlearned }} 問</span>
-        </div>
-    </div>
+    <dl class="card divide-y divide-line">
+        @foreach ([
+            ['label' => '習得済み', 'value' => $mastered, 'dot' => 'bg-primary'],
+            ['label' => '学習中', 'value' => $learning, 'dot' => 'bg-chart-learning'],
+            ['label' => '未学習', 'value' => $unlearned, 'dot' => 'bg-chart-rest'],
+        ] as $row)
+            <div class="flex items-center gap-3 px-5 py-4">
+                <span class="size-3 rounded-full {{ $row['dot'] }}" aria-hidden="true"></span>
+                <dt class="flex-1">{{ $row['label'] }}</dt>
+                <dd class="font-bold">{{ $row['value'] }}語</dd>
+            </div>
+        @endforeach
+    </dl>
 
-    <div class="pt-4 space-y-3">
-        <a href="{{ route('quiz.start') }}" class="block bg-blue-500 text-white text-center py-4 text-lg tracking-wider font-semibold">
-            問題を解く
-        </a>
-        <a href="{{ route('home') }}" class="block border-2 border-gray-300 text-center py-4 text-lg tracking-wider font-semibold">
-            ホームへ戻る
+    <div class="flex flex-col gap-2.5">
+        <a href="{{ route('progress.weak-words') }}" class="btn-secondary">
+            苦手な単語を見る
+            <x-icon name="chevron-right" class="size-5" />
         </a>
     </div>
 </div>

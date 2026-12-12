@@ -1,53 +1,47 @@
 @extends('layouts.app')
 
-@section('content')
-<div class="max-w-md mx-auto space-y-6">
-    <h2 class="text-xl font-bold text-center">苦手単語一覧</h2>
+@section('title', '苦手な単語')
+@section('nav', 'progress')
 
-    <p class="text-center text-gray-500 dark:text-gray-300 text-sm">
-        前回間違えた単語です（タップするとイラストが開きます）
-    </p>
+@section('content')
+<div class="flex flex-col gap-5">
+    <header class="flex flex-col gap-1.5">
+        <a href="{{ route('progress.index') }}" class="link -ml-1 inline-flex min-h-11 w-fit items-center gap-1 text-sm">
+            <x-icon name="chevron-left" class="size-4" />進み具合へ戻る
+        </a>
+        <h1 class="heading text-[23px]">苦手な単語</h1>
+        <p class="text-sm text-ink-sub">前回まちがえた単語です（タップするとイラストが開きます）</p>
+    </header>
 
     @if ($weakSigns->isEmpty())
-        <p class="text-center text-gray-500 dark:text-gray-300 py-8">
-            苦手な単語はありません。
-        </p>
+        <p class="card px-5 py-8 text-center text-ink-sub">苦手な単語はありません。</p>
     @else
-        <div class="space-y-2">
-            @foreach ($weakSigns as $sign)
-                <div class="bg-pink-100 dark:bg-pink-800 border-2 border-pink-300 dark:border-pink-600">
-                    <button type="button"
-                            onclick="toggleSign({{ $sign->id }})"
-                            aria-expanded="false"
-                            id="toggle-{{ $sign->id }}"
-                            class="w-full flex items-center justify-between px-4 py-3 text-left">
-                        <span class="font-bold">
-                            {{ $sign->words->pluck('word')->implode(' / ') }}
-                        </span>
-                        <span id="arrow-{{ $sign->id }}" class="text-sm">▼</span>
+        <ul class="flex flex-col gap-2.5">
+            @foreach ($weakSigns as $weak)
+                @php
+                    $sign = $weak['sign'];
+                    $word = $sign->words->pluck('word')->implode(' / ');
+                @endphp
+                <li class="card overflow-hidden">
+                    <button type="button" onclick="toggleSign({{ $sign->id }})" aria-expanded="false"
+                            aria-controls="sign-{{ $sign->id }}" id="toggle-{{ $sign->id }}"
+                            class="flex min-h-14 w-full items-center gap-3 px-4 py-3 text-left">
+                        <span class="flex-1 text-base font-bold">{{ $word }}</span>
+                        <span class="pill">{{ $weak['misses'] }}回まちがえ</span>
+                        <x-icon name="chevron-right" id="arrow-{{ $sign->id }}" class="size-5 text-ink-sub transition-transform" />
                     </button>
 
-                    <div id="sign-{{ $sign->id }}" class="hidden px-4 pb-4 text-center">
-                        <img src="{{ asset('storage/' . $sign->image_path) }}"
-                             alt="{{ $sign->words->pluck('word')->implode(' / ') }}の手話イラスト"
-                             class="mx-auto max-h-64 bg-white">
+                    <div id="sign-{{ $sign->id }}" class="hidden border-t border-line p-4 text-center">
+                        <img src="{{ asset('storage/' . $sign->image_path) }}" alt="手話のイラスト：{{ $word }}"
+                             class="mx-auto max-h-64 w-full rounded-xl bg-illust-bg object-contain" loading="lazy">
                         @if ($sign->source)
-                            <p class="mt-2 text-xs text-gray-500 dark:text-gray-300">出典: {{ $sign->source }}</p>
+                            <p class="mt-2 text-xs text-ink-sub">出典：{{ $sign->source }}</p>
                         @endif
                     </div>
-                </div>
+                </li>
             @endforeach
-        </div>
+        </ul>
     @endif
-
-    <div class="pt-4 space-y-3">
-        <a href="{{ route('progress.index') }}" class="block bg-lime-100 dark:bg-lime-800 border-2 border-lime-300 dark:border-lime-600 text-center py-4 text-lg tracking-wider font-semibold">
-            学習進捗へ戻る
-        </a>
-        <a href="{{ route('home') }}" class="block bg-blue-100 dark:bg-blue-800 border-2 border-blue-300 dark:border-blue-600 text-center py-4 text-lg tracking-wider font-semibold">
-            ホームへ戻る
-        </a>
-    </div>
 </div>
 
 <script>
@@ -57,7 +51,7 @@ function toggleSign(id) {
     const arrow = document.getElementById('arrow-' + id);
     const isHidden = panel.classList.toggle('hidden');
     button.setAttribute('aria-expanded', isHidden ? 'false' : 'true');
-    arrow.textContent = isHidden ? '▼' : '▲';
+    arrow.classList.toggle('rotate-90', !isHidden);
 }
 </script>
 @endsection
