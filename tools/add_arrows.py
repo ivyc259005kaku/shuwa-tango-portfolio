@@ -26,6 +26,11 @@ signs.json の設定（1語ぶん）:
   {"type": "arc", "center": [x, y], "radius": r, "start": 度, "end": 度}  … 円弧（0度=右、90度=下、時計回り）
   {"type": "path", "points": [[x, y], ...]}                     … 折れ線（"smooth": true でなめらかな曲線にする）
   "count": 2 … 2回以上くり返す動き。同じ向きの矢印を平行に並べる（"gap" で間隔）
+  "stack": 2 … 2回以上くり返す動き。同じ線の上に矢印を縦一列に続けて並べる（"stack_gap" で矢印の間のすき間。省略時 0.02）
+  "width": 16 … 線の太さ(px)。省略時は標準（12px）
+  "head_width": 4 … 矢じりの幅を「線の太さの◯倍」で指定（"width" と組み合わせる）
+  "head_length": 0.5 … 矢じりの長さを「矢印1つの長さの◯倍」で指定
+  （"width"・"head_width"・"head_length" を省略すると、これまでと同じ標準の形）
 
 必要なもの: Python 3 と Pillow（sudo apt install python3-pil など）
 """
@@ -82,10 +87,12 @@ def load_frames(entry, base):
 
 # ---------------------------------------------------------------- 矢印
 
-def _head(d, tip, ang, size, col, pad=0):
-    # tip: 矢じりの先端、ang: 進行方向(ラジアン)
+def _head(d, tip, ang, size, col, pad=0, length=None):
+    # tip: 矢じりの先端、ang: 進行方向(ラジアン)、size: 矢じりの幅の半分
+    # length: 矢じりの長さ（省略時は size の 1.5 倍＝これまでの形）
     s = size + pad
-    back = (tip[0] - math.cos(ang) * s * 1.5, tip[1] - math.sin(ang) * s * 1.5)
+    L = (length + pad * 1.5) if length is not None else s * 1.5
+    back = (tip[0] - math.cos(ang) * L, tip[1] - math.sin(ang) * L)
     nx, ny = -math.sin(ang), math.cos(ang)
     d.polygon([(tip[0] + math.cos(ang) * pad, tip[1] + math.sin(ang) * pad),
                (back[0] + nx * s, back[1] + ny * s),
@@ -117,19 +124,22 @@ def _end_angle(pts, head):
     return math.atan2(pts[-1][1] - back[1], pts[-1][0] - back[0])
 
 
-def draw_arrow(d, pts, both=False, scale=1.0):
-    """pts: 線の通り道（2点以上、ピクセル座標）。最後の点が矢じりの先端。"""
-    lw, head = 12 * SS * scale, 20 * SS * scale
-    a_end = _end_angle(pts, head)
-    a_st = _end_angle(pts[::-1], head) if both else None
+def draw_arrow(d, pts, both=False, scale=1.0, lw=None, head_half=None, head_len=None):
+    """pts: 線の通り道（2点以上、ピクセル座標）。最後の点が矢じりの先端。
+    lw（線の太さ）・head_half（矢じりの幅の半分）・head_len（矢じりの長さ）を省略すると、これまでの標準の形"""
+    lw = lw if lw is not None else 12 * SS * scale
+    head = head_half if head_half is not None else 20 * SS * scale
+    trim = head_len * 0.8 if head_len is not None else head * 1.2   # 線の先を矢じりの中に少し入れる
+    a_end = _end_angle(pts, head if head_len is None else head_len / 1.5)
+    a_st = _end_angle(pts[::-1], head if head_len is None else head_len / 1.5) if both else None
     for col, w, pad in ((WHITE, lw + 10 * SS * scale, 4 * SS * scale), (PINK, lw, 0)):
-        body = _trim_end(pts, head * 1.2)
+        body = _trim_end(pts, trim)
         if both:
-            body = _trim_end(body[::-1], head * 1.2)[::-1]
+            body = _trim_end(body[::-1], trim)[::-1]
         _polyline(d, body, w, col)
-        _head(d, pts[-1], a_end, head, col, pad)
+        _head(d, pts[-1], a_end, head, col, pad, head_len)
         if both:
-            _head(d, pts[0], a_st, head, col, pad)
+            _head(d, pts[0], a_st, head, col, pad, head_len)
 
 
 def _smooth(pts, n=12):
@@ -169,6 +179,21 @@ def arrow_points(a, W):
     raise ValueError(f"未対応の矢印タイプ: {t}")
 
 
+def _stack_parts(pts, n, gap):
+    """まっすぐな矢印（始点→終点）を、同じ線の上で n 個に分ける（間に gap のすき間）。n=1 ならそのまま"""
+    if n <= 1:
+        return [pts]
+    (x0, y0), (x1, y1) = pts[0], pts[-1]
+    total = math.dist((x0, y0), (x1, y1))
+    seg = (total - gap * (n - 1)) / n
+    ux, uy = (x1 - x0) / total, (y1 - y0) / total
+    parts = []
+    for i in range(n):
+        st = i * (seg + gap)
+        parts.append([(x0 + ux * st, y0 + uy * st), (x0 + ux * (st + seg), y0 + uy * (st + seg))])
+    return parts
+
+
 def draw_arrows(frames_count, arrows):
     """全コマぶんの透明レイヤーに矢印を描く（拡大して描き、最後に縮小してなめらかにする）"""
     W = SIZE * SS
@@ -181,10 +206,16 @@ def draw_arrows(frames_count, arrows):
         gap = a.get("gap", 0.05) * W
         ang = math.atan2(pts[-1][1] - pts[0][1], pts[-1][0] - pts[0][0])
         nx, ny = -math.sin(ang), math.cos(ang)
+        lw = a["width"] * SS if "width" in a else None          # 線の太さ(px)
         for i in range(count):
             off = (i - (count - 1) / 2) * gap
             shifted = [(x + nx * off, y + ny * off) for x, y in pts]
-            draw_arrow(d, shifted, both=(a.get("type") == "both"), scale=a.get("scale", 1.0))
+            for part in _stack_parts(shifted, a.get("stack", 1), a.get("stack_gap", 0.02) * W):
+                seg_len = math.dist(part[0], part[-1])
+                head_half = lw * a["head_width"] / 2 if lw and "head_width" in a else None   # 幅＝線の太さの◯倍
+                head_len = seg_len * a["head_length"] if "head_length" in a else None        # 長さ＝矢印1つの長さの◯倍
+                draw_arrow(d, part, both=(a.get("type") == "both"), scale=a.get("scale", 1.0),
+                           lw=lw, head_half=head_half, head_len=head_len)
     return ov.resize((SIZE * frames_count, SIZE), Image.LANCZOS)
 
 

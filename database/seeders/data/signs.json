@@ -154,10 +154,13 @@
     "arrows": [
       {
         "type": "straight",
-        "from": [0.44, 0.575],
-        "to": [0.44, 0.745],
-        "count": 2,
-        "gap": 0.12
+        "from": [0.385, 0.58],
+        "to": [0.385, 0.75],
+        "stack": 2,
+        "stack_gap": 0.035,
+        "width": 16,
+        "head_width": 4,
+        "head_length": 0.5
       }
     ]
   },
