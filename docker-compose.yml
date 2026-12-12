@@ -1,0 +1,76 @@
+# 開発環境用の構成です（本番用ではありません）。
+# DBのユーザー名・パスワードは .env から読み込みます（このファイルには書きません）。
+name: shuwa-portfolio
+
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: shuwa-portfolio-app
+    restart: unless-stopped
+    working_dir: /var/www
+    volumes:
+      - ./:/var/www
+    networks:
+      - shuwa-portfolio-network
+    depends_on:
+      - db
+
+  web:
+    # 安定版（stable）を固定する
+    image: nginx:1.30.9-alpine
+    container_name: shuwa-portfolio-web
+    restart: unless-stopped
+    ports:
+      - "8000:80"
+    volumes:
+      - ./:/var/www
+      - ./docker/nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+    networks:
+      - shuwa-portfolio-network
+    depends_on:
+      - app
+
+  db:
+    # MySQL 8.0 は 2026-04 でサポート終了のため 8.4 LTS を使う
+    image: mysql:8.4
+    container_name: shuwa-portfolio-db
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: ${DB_DATABASE}
+      MYSQL_USER: ${DB_USERNAME}
+      MYSQL_PASSWORD: ${DB_PASSWORD}
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD}
+    ports:
+      # 自分のPCからだけ接続できるようにする
+      - "127.0.0.1:3306:3306"
+    volumes:
+      - shuwa-portfolio-db-data:/var/lib/mysql
+    networks:
+      - shuwa-portfolio-network
+
+  phpmyadmin:
+    # 開発用。latest ではなくバージョンを固定する
+    image: phpmyadmin:5.2.3
+    container_name: shuwa-portfolio-phpmyadmin
+    restart: unless-stopped
+    environment:
+      PMA_HOST: db
+      PMA_USER: root
+      PMA_PASSWORD: ${DB_ROOT_PASSWORD}
+    ports:
+      - "127.0.0.1:8080:80"
+    networks:
+      - shuwa-portfolio-network
+    depends_on:
+      - db
+
+networks:
+  shuwa-portfolio-network:
+    name: shuwa-portfolio-network
+    driver: bridge
+
+volumes:
+  shuwa-portfolio-db-data:
+    name: shuwa-portfolio-db-data
