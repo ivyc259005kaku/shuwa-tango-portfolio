@@ -1,4 +1,4 @@
-@extends('layouts.app')
+@extends('layouts.admin')
 
 @section('content')
 <h2 class="text-xl mb-6 text-gray-800 dark:text-gray-100">単語管理</h2>

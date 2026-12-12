@@ -5,33 +5,173 @@
 
 /*
  * ダークモード：<html> に dark クラスが付いているときに dark: のスタイルを使う
- * （画面右上のボタンで切り替え、localStorage に保存している）
+ * （設定画面のボタンで切り替え、localStorage に保存している）
  */
 @custom-variant dark (&:where(.dark, .dark *));
+
+/*
+ * 色（design_spec.md の表）
+ * ライト／ダークの値を CSS 変数で持ち、.dark で切り替える。
+ * ビューでは bg-surface / text-ink のように役割の名前で使うので、色ごとに dark: を書かなくてよい。
+ * 文字色はすべてコントラスト比 4.5:1 以上（指示書の3色は基準を満たす色に調整済み）。
+ */
+:root {
+    --app-surface: #F4F6F9;        /* 背景 */
+    --app-card: #FFFFFF;           /* カード */
+    --app-line: #E1E6EE;           /* カードの枠線 */
+    --app-track: #E7ECF2;          /* グラフの下地・中断ボタンの背景 */
+    --app-ink: #1F2B3A;            /* 文字 */
+    --app-ink-sub: #556275;        /* 補助文字 */
+    --app-ink-muted: #6B7787;      /* 選ばれなかった選択肢（指示書 #8693A3 → 4.5:1 を満たす色に調整） */
+    --app-primary: #2C64A6;        /* メイン（押すボタン） */
+    --app-primary-press: #1F4C80;  /* 押下 */
+    --app-primary-text: #2C64A6;   /* 青い文字・リンク */
+    --app-primary-line: #C7D5E6;   /* 青の薄い枠 */
+    --app-accent-bg: #FCE7F3;      /* 差し色ピンク（ラベル） */
+    --app-accent-surface: #FDF2F8; /* 差し色ピンクの面 */
+    --app-accent-ink: #9D174D;     /* ピンクの文字 */
+    --app-accent-ink-sub: #6B2148; /* ピンクの面の本文 */
+    --app-chart-learning: #F9A8D4; /* グラフ「学習中」 */
+    --app-chart-rest: #D5DCE5;     /* グラフ「未学習」 */
+    --app-ok-line: #2E7D5B;        /* 正解の枠 */
+    --app-ok-bg: #E6F3EC;          /* 正解の背景 */
+    --app-ok-ink: #1F5C42;         /* 正解の文字 */
+    --app-ng-ink: #B23A2E;         /* まちがいの文字 */
+    --app-ng-line: #B23A2E;        /* まちがいの枠 */
+    --app-ng-bg: #FBEAE8;          /* まちがいの背景 */
+    --app-illust-bg: #FFFFFF;      /* イラストの背景 */
+}
+
+.dark {
+    --app-surface: #121A24;
+    --app-card: #1B2633;
+    --app-line: #2E3B4C;
+    --app-track: #243041;
+    --app-ink: #E4EAF1;
+    --app-ink-sub: #9DAABA;
+    --app-ink-muted: #B4BFCC;
+    --app-primary: #3D78B8;
+    --app-primary-press: #2F659F;
+    --app-primary-text: #7FAEE0;   /* 指示書 #3D78B8 はカードの上で 3.34:1 のため、文字だけ明るい青に調整 */
+    --app-primary-line: #2E4A6B;
+    --app-accent-bg: #4A2138;
+    --app-accent-surface: #2A1C27;
+    --app-accent-ink: #F9C6E0;
+    --app-accent-ink-sub: #F3D6E5;
+    --app-chart-learning: #F9A8D4;
+    --app-chart-rest: #3A4859;
+    --app-ok-line: #3E9A72;
+    --app-ok-bg: #173A2C;
+    --app-ok-ink: #93D7B5;
+    --app-ng-ink: #F2998F;         /* 指示書の #B23A2E はダークで 2.58:1 のため明るく調整 */
+    --app-ng-line: #D2685C;
+    --app-ng-bg: #3A1F1C;
+    --app-illust-bg: #DCE2EA;      /* 白い絵が光って見えないようにする */
+}
+
+@theme inline {
+    --color-surface: var(--app-surface);
+    --color-card: var(--app-card);
+    --color-line: var(--app-line);
+    --color-track: var(--app-track);
+    --color-ink: var(--app-ink);
+    --color-ink-sub: var(--app-ink-sub);
+    --color-ink-muted: var(--app-ink-muted);
+    --color-primary: var(--app-primary);
+    --color-primary-press: var(--app-primary-press);
+    --color-primary-text: var(--app-primary-text);
+    --color-primary-line: var(--app-primary-line);
+    --color-accent-bg: var(--app-accent-bg);
+    --color-accent-surface: var(--app-accent-surface);
+    --color-accent-ink: var(--app-accent-ink);
+    --color-accent-ink-sub: var(--app-accent-ink-sub);
+    --color-chart-learning: var(--app-chart-learning);
+    --color-chart-rest: var(--app-chart-rest);
+    --color-ok-line: var(--app-ok-line);
+    --color-ok-bg: var(--app-ok-bg);
+    --color-ok-ink: var(--app-ok-ink);
+    --color-ng-ink: var(--app-ng-ink);
+    --color-ng-line: var(--app-ng-line);
+    --color-ng-bg: var(--app-ng-bg);
+    --color-illust-bg: var(--app-illust-bg);
+}
+
+/* 文字：見出しは Zen Maru Gothic、本文は Noto Sans JP（Google Fonts。layouts で読み込み） */
+@theme {
+    --font-sans: 'Noto Sans JP', ui-sans-serif, system-ui, sans-serif;
+    --font-heading: 'Zen Maru Gothic', 'Noto Sans JP', ui-sans-serif, system-ui, sans-serif;
+}
 
 /*
  * 授業版は Tailwind v3 の CDN を使っていたので、v4 で変わった初期値を v3 と同じにする
  * （Tailwind 公式の移行ガイドにある互換用のスタイル）
  */
 @layer base {
-    /* 色を指定していない border を、v3 と同じ薄いグレーにする（v4 は文字色になる） */
+    /* 色を指定していない border は、テーマの枠線の色にする（v4 は文字色になる） */
     *,
     ::after,
     ::before,
     ::backdrop,
     ::file-selector-button {
-        border-color: var(--color-gray-200, currentcolor);
+        border-color: var(--app-line, currentcolor);
     }
 
-    /* プレースホルダーの色を v3 と同じにする */
     input::placeholder,
     textarea::placeholder {
-        color: var(--color-gray-400);
+        color: var(--app-ink-muted);
     }
 
-    /* ボタンにマウスを乗せたときのカーソルを v3 と同じ「指」にする */
     button:not(:disabled),
     [role='button']:not(:disabled) {
         cursor: pointer;
+    }
+
+    /* キーボード操作のとき、今いる場所を青い枠で示す */
+    :focus-visible {
+        outline: 3px solid var(--app-primary);
+        outline-offset: 2px;
+    }
+
+    /* 「動きを減らす」設定のときはアニメーションを止める */
+    @media (prefers-reduced-motion: reduce) {
+        *,
+        ::before,
+        ::after {
+            animation-duration: 0.01ms !important;
+            animation-iteration-count: 1 !important;
+            transition-duration: 0.01ms !important;
+            scroll-behavior: auto !important;
+        }
+    }
+}
+
+/* よく使う部品（ビューの class が長くなりすぎないように） */
+@layer components {
+    .btn-primary {
+        @apply flex h-14 w-full items-center justify-center gap-2.5 rounded-2xl bg-primary px-4 text-[17px] font-bold text-white hover:bg-primary-press active:bg-primary-press;
+    }
+
+    .btn-secondary {
+        @apply flex h-13 w-full items-center justify-center gap-2 rounded-2xl border-[1.5px] border-primary-line bg-card px-4 text-base font-bold text-primary-text hover:bg-surface;
+    }
+
+    .card {
+        @apply rounded-[20px] border border-line bg-card;
+    }
+
+    .pill {
+        @apply inline-flex h-[26px] items-center rounded-full bg-accent-bg px-2.5 text-xs font-bold text-accent-ink;
+    }
+
+    .heading {
+        @apply font-heading font-bold;
+    }
+
+    .link {
+        @apply text-primary-text underline-offset-2 hover:underline;
+    }
+
+    .field {
+        @apply w-full rounded-xl border border-line bg-card px-3 py-2.5 text-base text-ink;
     }
 }

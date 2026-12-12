@@ -1,5 +1,8 @@
 @extends('layouts.app')
 
+@section('title', '設定')
+@section('nav', 'settings')
+
 @section('content')
 <div class="max-w-md mx-auto space-y-8">
     <h2 class="text-xl font-bold text-center text-gray-800 dark:text-gray-100">アカウント設定</h2>
@@ -7,6 +10,19 @@
     @if (session('status'))
         <p class="text-center text-green-600 dark:text-green-400 text-sm">{{ session('status') }}</p>
     @endif
+
+    {{-- 表示とログアウト（授業版ではヘッダーにあったもの） --}}
+    <div class="space-y-3">
+        <x-theme-toggle />
+
+        <form method="POST" action="{{ route('logout') }}">
+            @csrf
+            <button type="submit" class="flex h-13 w-full items-center gap-3 rounded-2xl border border-line bg-card px-4 text-left text-base text-ink hover:bg-surface">
+                <x-icon name="logout" class="size-5" />
+                ログアウト
+            </button>
+        </form>
+    </div>
 
     {{-- パスワード変更フォーム --}}
     <div class="border-2 border-gray-300 dark:border-gray-600 p-6 dark:bg-gray-800">
