@@ -15,9 +15,9 @@
 
     <div class="relative flex h-16 items-center gap-2 px-3.5 sm:h-[72px] sm:gap-3.5 sm:px-8">
         <a href="{{ route('admin.words') }}" class="flex min-w-0 items-center gap-2 sm:gap-3.5">
-            @if ($logoPath)
+            @if ($logoUrl)
                 <span class="size-9 shrink-0 overflow-hidden rounded-full border-2 border-white bg-white shadow-[0_2px_8px_rgba(44,100,166,0.18)] sm:size-11">
-                    <img src="{{ asset('storage/' . $logoPath) }}" alt="" class="size-full object-cover object-[center_25%]">
+                    <img src="{{ $logoUrl }}" alt="" class="size-full object-cover object-[center_25%]">
                 </span>
             @endif
             <span class="whitespace-nowrap font-heading text-lg font-bold text-brand sm:text-[22px]">手話単語学習</span>

@@ -90,7 +90,7 @@
                     @php $word = $weak['sign']->words->pluck('word')->implode(' / '); @endphp
                     <li class="flex flex-col gap-2 rounded-2xl border border-line bg-card p-2.5">
                         {{-- 2コマの横長の画像も切れないよう contain で表示する --}}
-                        <img src="{{ asset('storage/' . $weak['sign']->image_path) }}" alt="手話のイラスト：{{ $word }}"
+                        <img src="{{ $weak['sign']->imageUrl() }}" alt="手話のイラスト：{{ $word }}"
                              class="aspect-[4/3] w-full rounded-[10px] bg-illust-bg object-contain" loading="lazy">
                         <p class="text-[15px] font-bold">{{ $word }}</p>
                         <p><span class="pill">{{ $weak['misses'] }}回まちがえ</span></p>

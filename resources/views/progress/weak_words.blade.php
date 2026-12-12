@@ -32,7 +32,7 @@
                     </button>
 
                     <div id="sign-{{ $sign->id }}" class="hidden border-t border-line p-4 text-center">
-                        <img src="{{ asset('storage/' . $sign->image_path) }}" alt="手話のイラスト：{{ $word }}"
+                        <img src="{{ $sign->imageUrl() }}" alt="手話のイラスト：{{ $word }}"
                              class="mx-auto max-h-64 w-full rounded-xl bg-illust-bg object-contain" loading="lazy">
                         @if ($sign->source)
                             <p class="mt-2 text-xs text-ink-sub">出典：{{ $sign->source }}</p>

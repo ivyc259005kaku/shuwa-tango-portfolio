@@ -76,7 +76,7 @@
     @foreach ($signs as $i => $sign)
         <div class="card p-4">
             <p class="text-sm text-ink-sub mb-1">問{{ $i + 1 }}</p>
-            <img src="{{ asset('storage/' . $sign->image_path) }}" alt="イラスト" class="w-full h-40 object-contain mb-3 rounded-lg bg-illust-bg">
+            <img src="{{ $sign->imageUrl() }}" alt="イラスト" class="w-full h-40 object-contain mb-3 rounded-lg bg-illust-bg">
 
             <ul class="mb-3 text-ink">
                 @foreach ($sign->words as $wi => $word)

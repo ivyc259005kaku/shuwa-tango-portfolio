@@ -14,9 +14,9 @@
 
     <p class="relative font-heading text-[26px] font-bold leading-none text-brand">手話単語学習</p>
 
-    @if ($imagePath)
+    @if ($imageUrl)
         <div class="relative size-[150px] overflow-hidden rounded-full border-4 border-white bg-white shadow-[0_6px_20px_rgba(44,100,166,0.15)]">
-            <img src="{{ asset('storage/' . $imagePath) }}" alt="手話で「ありがとう」を表す女性のイラスト"
+            <img src="{{ $imageUrl }}" alt="手話で「ありがとう」を表す女性のイラスト"
                  class="size-full object-cover object-[center_25%]">
         </div>
     @endif

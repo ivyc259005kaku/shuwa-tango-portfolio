@@ -37,7 +37,7 @@
                         $word = $mistake['sign']->words->pluck('word')->implode(' / ');
                     @endphp
                     <li class="card flex items-center gap-3.5 p-3">
-                        <img src="{{ asset('storage/' . $mistake['sign']->image_path) }}" alt=""
+                        <img src="{{ $mistake['sign']->imageUrl() }}" alt=""
                              class="size-16 shrink-0 rounded-xl bg-illust-bg object-contain" loading="lazy">
                         <div class="flex min-w-0 flex-col gap-1">
                             <p class="text-base font-bold">{{ $word }}</p>

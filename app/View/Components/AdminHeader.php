@@ -11,11 +11,11 @@ use Illuminate\View\Component;
  */
 class AdminHeader extends Component
 {
-    public ?string $logoPath;
+    public ?string $logoUrl;
 
     public function __construct()
     {
-        $this->logoPath = BrandIllustration::path();
+        $this->logoUrl = BrandIllustration::url();
     }
 
     /**

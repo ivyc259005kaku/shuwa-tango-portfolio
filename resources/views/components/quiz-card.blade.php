@@ -43,7 +43,7 @@
             'aspect-[2/1] w-full' => $isWide,
             'h-[clamp(300px,calc(100dvh-400px),360px)]' => ! $isWide,
         ])>
-        <img src="{{ asset('storage/' . $sign->image_path) }}" alt="手話のイラスト（問{{ $current }}）"
+        <img src="{{ $sign->imageUrl() }}" alt="手話のイラスト（問{{ $current }}）"
              class="h-full w-full object-contain">
     </div>
 

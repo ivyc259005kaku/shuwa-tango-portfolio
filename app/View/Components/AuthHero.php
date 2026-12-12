@@ -12,11 +12,11 @@ use Illuminate\View\Component;
  */
 class AuthHero extends Component
 {
-    public ?string $imagePath;
+    public ?string $imageUrl;
 
     public function __construct()
     {
-        $this->imagePath = BrandIllustration::path();
+        $this->imageUrl = BrandIllustration::url();
     }
 
     public function render(): View

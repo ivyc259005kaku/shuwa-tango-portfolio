@@ -32,7 +32,7 @@ class PageRenderTest extends TestCase
             $this->get($path)
                 ->assertOk()
                 ->assertSee('手話単語学習')
-                ->assertSee('src="'.asset('storage/'.$sign->image_path).'"', false)
+                ->assertSee('src="'.$sign->imageUrl().'"', false)
                 ->assertSee('alt="手話で「ありがとう」を表す女性のイラスト"', false)
                 ->assertDontSee('signs/04.png');
         }
@@ -94,7 +94,7 @@ class PageRenderTest extends TestCase
             ->getContent();
 
         // ヘッダー：ロゴは DB の「ありがとう」の画像（alt は空）、タブは今いるページ、ログアウトは POST＋CSRF
-        $this->assertStringContainsString('<img src="'.asset('storage/signs/01.png').'" alt=""', $html);
+        $this->assertStringContainsString('<img src="'.\App\Models\Sign::imageUrlFor('signs/01.png').'" alt=""', $html);
         $this->assertSame(1, substr_count($html, 'aria-current="page"'), 'タブは「単語管理」だけ');
         $this->assertMatchesRegularExpression('/<a href="[^"]*\/admin\/words"\s+aria-current="page"/', $html);
         $this->assertMatchesRegularExpression('/<form method="POST" action="[^"]*\/logout">\s*<input type="hidden" name="_token"/', $html);

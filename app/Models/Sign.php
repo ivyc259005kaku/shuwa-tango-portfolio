@@ -58,4 +58,25 @@ class Sign extends Model
 
         return $size !== false && $size[1] > 0 && $size[0] / $size[1] >= 1.5;
     }
+
+    /**
+     * 画像のURL（ブラウザが古い画像を使い続けないよう、ファイルの更新日時を ?v= に付ける）
+     */
+    public function imageUrl(): string
+    {
+        return self::imageUrlFor($this->image_path);
+    }
+
+    /**
+     * public ディスクの画像パス（signs/01.png など）から、表示用のURLを作る
+     * 画像を作り直すと更新日時が変わり、URLも変わるので、ブラウザは新しい画像を読み込む。
+     * ファイルが見つからないときは ?v= を付けない
+     */
+    public static function imageUrlFor(string $path): string
+    {
+        $url = asset('storage/'.$path);
+        $file = Storage::disk('public')->path($path);
+
+        return is_file($file) ? $url.'?v='.filemtime($file) : $url;
+    }
 }

@@ -20,4 +20,12 @@ class BrandIllustration
             ->orderBy('id')
             ->value('image_path');
     }
+
+    /** 表示用のURL（更新日時つき）。見つからないときは null */
+    public static function url(): ?string
+    {
+        $path = self::path();
+
+        return $path === null ? null : Sign::imageUrlFor($path);
+    }
 }
