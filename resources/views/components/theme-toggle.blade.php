@@ -5,7 +5,7 @@
 @props(['compact' => false])
 <button type="button" data-theme-toggle aria-pressed="false"
         {{ $attributes->merge(['class' => $compact
-            ? 'inline-flex size-11 items-center justify-center rounded-full border border-line bg-card text-ink'
+            ? 'inline-flex size-11 shrink-0 items-center justify-center rounded-full border border-field-line bg-card text-ink hover:bg-surface'
             : 'flex h-13 w-full items-center gap-3 rounded-2xl border border-line bg-card px-4 text-left text-base text-ink']) }}
         @if ($compact) aria-label="ダークモード" @endif>
     <x-icon name="moon" class="size-5 dark:hidden" />

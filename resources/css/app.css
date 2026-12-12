@@ -40,6 +40,13 @@
     --app-ng-line: #B23A2E;        /* まちがいの枠 */
     --app-ng-bg: #FBEAE8;          /* まちがいの背景 */
     --app-illust-bg: #FFFFFF;      /* イラストの背景 */
+    --app-brand: #1F4C80;          /* ログイン画面のアプリ名 */
+    --app-highlight: #FBCFE8;      /* 蛍光ペン風の下線（ホームの「手話」） */
+    --app-hero-from: #E3EDF8;      /* ログイン画面の上部のグラデーション */
+    --app-hero-mid: #EEF0FA;
+    --app-hero-to: #FCE7F3;
+    --app-field-bg: #F8FAFC;       /* 入力欄の背景 */
+    --app-field-line: #D5DCE5;     /* 入力欄の枠 */
 }
 
 .dark {
@@ -67,6 +74,13 @@
     --app-ng-line: #D2685C;
     --app-ng-bg: #3A1F1C;
     --app-illust-bg: #DCE2EA;      /* 白い絵が光って見えないようにする */
+    --app-brand: #A9C8EA;
+    --app-highlight: #6B2A4E;      /* 明るいピンクのままだと「手話」の青い文字が読みにくいため、暗いピンク */
+    --app-hero-from: #1B2A3D;
+    --app-hero-mid: #1D2236;
+    --app-hero-to: #2E1D2B;
+    --app-field-bg: #16202C;
+    --app-field-line: #3A4859;
 }
 
 @theme inline {
@@ -75,6 +89,13 @@
     --color-line: var(--app-line);
     --color-track: var(--app-track);
     --color-ink: var(--app-ink);
+    --color-brand: var(--app-brand);
+    --color-highlight: var(--app-highlight);
+    --color-hero-from: var(--app-hero-from);
+    --color-hero-mid: var(--app-hero-mid);
+    --color-hero-to: var(--app-hero-to);
+    --color-field-bg: var(--app-field-bg);
+    --color-field-line: var(--app-field-line);
     --color-ink-sub: var(--app-ink-sub);
     --color-ink-muted: var(--app-ink-muted);
     --color-primary: var(--app-primary);
@@ -172,6 +193,11 @@
     }
 
     .field {
-        @apply w-full rounded-xl border border-line bg-card px-3 py-2.5 text-base text-ink;
+        @apply h-[50px] w-full rounded-[14px] border-[1.5px] border-field-line bg-field-bg px-3.5 text-base font-normal text-ink;
+    }
+
+    /* 蛍光ペン風の下線（文字の下 62%〜92% の位置） */
+    .highlight {
+        background: linear-gradient(transparent 62%, var(--app-highlight) 62%, var(--app-highlight) 92%, transparent 92%);
     }
 }

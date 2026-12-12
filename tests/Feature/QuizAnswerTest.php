@@ -7,6 +7,8 @@ use App\Models\QuizResult;
 use App\Models\QuizSession;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Tests\Concerns\CreatesQuizData;
 use Tests\TestCase;
 
@@ -129,7 +131,34 @@ class QuizAnswerTest extends TestCase
         $html = $this->get('/quiz/question')->assertOk()->getContent();
 
         $this->assertStringContainsString('alt="手話のイラスト（問1）"', $html);
-        $this->assertStringContainsString('aria-label="クイズを中断する"', $html);
+        $this->assertStringContainsString('aria-label="ホームへ戻る（途中から再開できます）"', $html);
         $this->assertStringNotContainsString('aria-current', $html, 'クイズ中は下のメニューを出さない');
+    }
+
+    public function test_wide_image_uses_2_to_1_frame(): void
+    {
+        Storage::fake('public');
+        Storage::disk('public')->put('signs/wide.png', UploadedFile::fake()->image('wide.png', 1600, 800)->getContent());
+        Storage::disk('public')->put('signs/square.png', UploadedFile::fake()->image('square.png', 800, 800)->getContent());
+
+        $wide = $this->createSign('テント', 'signs/wide.png');
+        $square = $this->createSign('迷惑', 'signs/square.png');
+
+        $this->assertTrue($wide->isWideImage());
+        $this->assertFalse($square->isWideImage());
+
+        // 今の問題を横長の画像の単語にして表示する
+        session(['quiz.queue' => [$wide->id, $square->id], 'quiz.index' => 0]);
+        $this->get('/quiz/question')->assertOk()->assertSee('aspect-[2/1]', false);
+
+        session(['quiz.index' => 1]);
+        $this->get('/quiz/question')->assertOk()->assertDontSee('aspect-[2/1]', false);
+    }
+
+    public function test_missing_image_is_not_wide(): void
+    {
+        Storage::fake('public');
+
+        $this->assertFalse($this->createSign('ない', 'signs/missing.png')->isWideImage());
     }
 }

@@ -14,7 +14,10 @@
                 <span class="pill">{{ $streakDays }}日連続で学習中</span>
             @endif
         </div>
-        <h1 class="heading text-[23px] leading-[1.45]">今日も少しずつ、<br>手話を覚えましょう</h1>
+        <h1 class="heading leading-[1.4]">
+            <span class="block text-base font-medium tracking-[0.08em] text-ink-sub">今日も少しずつ、</span>
+            <span class="text-[27px] tracking-[0.02em]"><span class="highlight px-0.5 text-primary-text">手話</span>を覚えましょう</span>
+        </h1>
     </header>
 
     {{-- お知らせ（中断しました／出題できる問題がない など） --}}

@@ -6,16 +6,19 @@
 @php
     $answered = $selectedId !== null;
     $percent = $total > 0 ? round($current / $total * 100, 1) : 0;
+    $isWide = $sign->isWideImage();
 @endphp
 <div class="-mt-3 flex flex-1 flex-col gap-3.5">
 
-    {{-- 上部：中断ボタンと進み具合 --}}
+    {{-- 上部：ホームへ戻るボタンと進み具合 --}}
     <div class="flex items-center gap-3">
+        {{-- ホームへ戻る（途中経過は今の中断の仕組み＝POST /quiz/pause で保存する） --}}
         <form method="POST" action="{{ route('quiz.pause') }}">
             @csrf
-            <button type="submit" aria-label="クイズを中断する"
-                    class="flex size-11 items-center justify-center rounded-full bg-track text-ink hover:bg-line">
-                <x-icon name="close" class="size-5" :stroke="2.2" />
+            <button type="submit" aria-label="ホームへ戻る（途中から再開できます）"
+                    class="flex h-11 items-center gap-1.5 rounded-full bg-track pl-3 pr-4 text-sm font-bold text-ink hover:bg-line">
+                <x-icon name="home" class="size-5" />
+                ホーム
             </button>
         </form>
         <div class="flex flex-1 flex-col gap-1.5">
@@ -30,8 +33,16 @@
         </div>
     </div>
 
-    {{-- イラスト（alt に答えを書かない） --}}
-    <div class="flex h-[300px] items-center justify-center overflow-hidden rounded-[20px] border border-line bg-illust-bg">
+    {{--
+        イラスト（alt に答えを書かない）
+        - 2コマの横長の画像：枠を 2:1 にして余白をなくす
+        - 1コマの画像：画面の高さに合わせて 300〜360px（選択肢が画面の下に収まる範囲）
+    --}}
+    <div @class([
+            'flex items-center justify-center overflow-hidden rounded-[20px] border border-line bg-illust-bg',
+            'aspect-[2/1] w-full' => $isWide,
+            'h-[clamp(300px,calc(100dvh-400px),360px)]' => ! $isWide,
+        ])>
         <img src="{{ asset('storage/' . $sign->image_path) }}" alt="手話のイラスト（問{{ $current }}）"
              class="h-full w-full object-contain">
     </div>
