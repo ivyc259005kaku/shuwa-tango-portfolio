@@ -56,12 +56,12 @@
                 <p class="mb-2 font-bold">クイズの選択肢（4択・正解を1つ選択）</p>
                 @for ($i = 0; $i < 4; $i++)
                     <div class="flex items-center gap-2 mb-2">
-                        <input type="radio" name="correct_option" value="{{ $i }}" {{ $i === 0 ? 'checked' : '' }}>
+                        <input type="radio" name="correct_option" value="{{ $i }}" required {{ $i === 0 ? 'checked' : '' }}>
                         <span>{{ $i + 1 }}.</span>
-                        <input type="text" name="options[]" class="border px-2 py-1 flex-1 text-gray-800" placeholder="選択肢{{ $i + 1 }}">
+                        <input type="text" name="options[]" class="border px-2 py-1 flex-1 text-gray-800" placeholder="選択肢{{ $i + 1 }}" required>
                     </div>
                 @endfor
-                <p class="text-xs text-gray-500 dark:text-gray-300 dark:text-gray-300">※ラジオボタンで選んだ番号が正解になります。空欄の選択肢は保存されません。</p>
+                <p class="text-xs text-gray-500 dark:text-gray-300">※4つすべて入力してください（同じ語は使えません）。ラジオボタンで選んだ番号が正解になります。</p>
             </div>
 
             <button type="submit" class="mt-4 w-full max-w-md block mx-auto py-2 bg-indigo-700 text-white">
@@ -153,14 +153,14 @@
                                 $existingOption = $sign->quizOptions[$i] ?? null;
                             @endphp
                             <div class="flex items-center gap-2 mb-2">
-                                <input type="radio" name="correct_option" value="{{ $i }}"
+                                <input type="radio" name="correct_option" value="{{ $i }}" required
                                        {{ $existingOption && $existingOption->is_correct ? 'checked' : (!$existingOption && $i === 0 ? 'checked' : '') }}>
                                 <span>{{ $i + 1 }}.</span>
                                 <input type="text" name="options[]" value="{{ $existingOption->word ?? '' }}"
-                                       class="border px-2 py-1 flex-1 text-gray-800" placeholder="選択肢{{ $i + 1 }}">
+                                       class="border px-2 py-1 flex-1 text-gray-800" placeholder="選択肢{{ $i + 1 }}" required>
                             </div>
                         @endfor
-                        <p class="text-xs text-gray-500 dark:text-gray-300 dark:text-gray-300">※ラジオボタンで選んだ番号が正解になります。空欄の選択肢は保存されません。</p>
+                        <p class="text-xs text-gray-500 dark:text-gray-300">※4つすべて入力してください（同じ語は使えません）。ラジオボタンで選んだ番号が正解になります。</p>
                     </div>
 
                     <button type="submit" class="mt-3 w-full py-2 bg-indigo-700 text-white">

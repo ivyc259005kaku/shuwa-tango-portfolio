@@ -76,7 +76,7 @@ class AdminSignTransactionTest extends TestCase
             $this->actingAs($this->admin)->post('/admin/words', [
                 'image' => UploadedFile::fake()->image('a.png', 800, 800),
                 'words' => ['ありがとう'],
-                'options' => ['ありがとう', 'すみません'],
+                'options' => ['ありがとう', 'すみません', 'こんにちは', 'さようなら'],
                 'correct_option' => 0,
             ]);
             $this->fail('例外が発生するはず');
@@ -100,7 +100,7 @@ class AdminSignTransactionTest extends TestCase
             $this->actingAs($this->admin)->put("/admin/words/{$sign->id}", [
                 'image' => UploadedFile::fake()->image('new.png', 800, 800),
                 'words' => ['変更後'],
-                'options' => ['変更後', 'すみません'],
+                'options' => ['変更後', 'すみません', 'こんにちは', 'さようなら'],
                 'correct_option' => 0,
             ]);
             $this->fail('例外が発生するはず');

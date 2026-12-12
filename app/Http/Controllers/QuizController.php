@@ -11,15 +11,20 @@ use Illuminate\Http\Request;
 
 class QuizController extends Controller
 {
+    /** 1回のクイズの出題数（登録されている単語がこれより少ないときは、その数だけ出題する） */
+    public const QUESTION_COUNT = 10;
+
     /**
-     * クイズ開始：登録済みの全イラストをシャッフルして出題順をセッションに保存
+     * クイズ開始：登録済みのイラストをシャッフルして、最大 QUESTION_COUNT 問の出題順をセッションに保存
      * 既に中断中のクイズがある場合は削除してから新規開始する
      */
     public function start(Request $request)
     {
-        $questionCount = 10;
-
-        $signIds = Sign::pluck('id')->shuffle()->take($questionCount)->values()->all();
+        // take() は件数が足りないときは「あるだけ全部」を返すので、
+        // 単語が10語より少なければ、その数だけの出題になる（同じ単語は2回出ない）
+        // 正解の選択肢がない単語は答えられないので出題しない
+        $signIds = Sign::whereHas('quizOptions', fn ($query) => $query->where('is_correct', true))
+            ->pluck('id')->shuffle()->take(self::QUESTION_COUNT)->values()->all();
 
         if (empty($signIds)) {
             return redirect()->route('home')->with('error', '出題できる問題が登録されていません。');

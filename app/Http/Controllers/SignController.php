@@ -136,14 +136,15 @@ class SignController extends Controller
             'source' => ['nullable', 'string', 'max:255'],
             'words' => ['required', 'array', 'min:1'],
             'words.*' => ['required', 'string', 'max:255'],
-            'options' => ['nullable', 'array'],
-            'options.*' => ['nullable', 'string', 'max:255'],
-            'correct_option' => ['nullable', 'integer', 'min:0', 'max:3'],
+            // クイズは4択なので、選択肢は4つとも必須・重複なし。正解の番号（0〜3）も必須
+            'options' => ['required', 'array', 'size:4'],
+            'options.*' => ['required', 'string', 'max:255', 'distinct'],
+            'correct_option' => ['required', 'integer', 'in:0,1,2,3'],
         ];
     }
 
     /**
-     * 単語（意味）と、クイズの選択肢（4択）を保存する。選択肢の空欄は無視する
+     * 単語（意味）と、クイズの選択肢（4択）を保存する
      */
     private function saveWordsAndOptions(Sign $sign, array $validated): void
     {
@@ -154,14 +155,11 @@ class SignController extends Controller
             ]);
         }
 
-        foreach ($validated['options'] ?? [] as $index => $optionWord) {
-            if (trim((string) $optionWord) === '') {
-                continue;
-            }
+        foreach (array_values($validated['options']) as $index => $optionWord) {
             QuizOption::create([
                 'sign_id' => $sign->id,
                 'word' => $optionWord,
-                'is_correct' => (int) ($validated['correct_option'] ?? -1) === $index,
+                'is_correct' => (int) $validated['correct_option'] === $index,
             ]);
         }
     }
