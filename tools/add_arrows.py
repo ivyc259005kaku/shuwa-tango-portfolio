@@ -39,7 +39,9 @@ from PIL import Image, ImageDraw, ImageFont
 SIZE = 800                    # 1コマの一辺(px)
 PINK = (232, 70, 124, 255)    # 矢印の色 #E8467C
 WHITE = (255, 255, 255, 255)  # 矢印のふち
-LABEL = (90, 90, 90, 255)     # コマ番号 ①② の色
+LABEL = (58, 72, 89, 255)     # コマ番号 ①② の色 #3A4859（濃い灰色）
+LABEL_R = 48                  # コマ番号の丸の半径(px)。直径 96px（スマホのクイズ画面で約21pxに見える）
+LABEL_MARGIN = 16             # コマの左上から丸までの余白(px)
 DIVIDER = (225, 225, 225)     # コマの区切り線の色
 SS = 3                        # なめらかに描くための拡大倍率
 
@@ -195,9 +197,9 @@ def _font(size):
         return ImageFont.load_default()
 
 
-def draw_frame_number(d, n, cx, cy, r=24):
+def draw_frame_number(d, n, cx, cy, r=LABEL_R):
     """①② のような丸数字を描く（日本語フォントがなくても描けるよう、円と数字を別々に描く）"""
-    d.ellipse((cx - r, cy - r, cx + r, cy + r), outline=LABEL, width=3, fill=(255, 255, 255, 255))
+    d.ellipse((cx - r, cy - r, cx + r, cy + r), outline=LABEL, width=max(3, round(r / 8)), fill=(255, 255, 255, 255))
     d.text((cx, cy + 1), str(n), fill=LABEL, font=_font(int(r * 1.3)), anchor="mm")
 
 
@@ -211,7 +213,8 @@ def combine(frames):
         for i in range(1, len(frames)):
             d.line([(SIZE * i, 30), (SIZE * i, SIZE - 30)], fill=DIVIDER, width=3)
         for i in range(len(frames)):
-            draw_frame_number(d, i + 1, SIZE * i + 44, 44)   # 各コマの左上に ①②
+            c = LABEL_MARGIN + LABEL_R                     # 各コマの左上に ①②（イラストにかぶらない位置）
+            draw_frame_number(d, i + 1, SIZE * i + c, c)
     return out
 
 
