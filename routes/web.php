@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\AccountController;
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\HomeController;
 use App\Http\Controllers\ProgressController;
 use App\Http\Controllers\QuizController;
 use App\Http\Controllers\SignController;
@@ -40,10 +41,7 @@ Route::middleware('auth')->group(function () {
     Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
 
     // 一般ユーザー：ホーム画面
-    Route::get('/home', function (Illuminate\Http\Request $request) {
-        $hasPausedQuiz = \App\Models\QuizSession::where('user_id', $request->user()->id)->exists();
-        return view('home.index', compact('hasPausedQuiz'));
-    })->name('home');
+    Route::get('/home', [HomeController::class, 'index'])->name('home');
 
      // 一般ユーザー：4択クイズ
     Route::get('/quiz', [QuizController::class, 'start'])->name('quiz.start');

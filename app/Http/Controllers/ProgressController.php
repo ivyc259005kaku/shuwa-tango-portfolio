@@ -3,7 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Sign;
-use App\Models\UserProgress;
+use App\Services\LearningStats;
 use Illuminate\Http\Request;
 
 class ProgressController extends Controller
@@ -13,18 +13,13 @@ class ProgressController extends Controller
      */
     public function index(Request $request)
     {
-        $userId = $request->user()->id;
-        $total = Sign::count();
-
-        // ユーザーの進捗をステータスごとに集計
-        $counts = UserProgress::where('user_id', $userId)
-            ->selectRaw('status, count(*) as count')
-            ->groupBy('status')
-            ->pluck('count', 'status');
-
-        $mastered = $counts[UserProgress::STATUS_MASTERED] ?? 0;
-        $learning = $counts[UserProgress::STATUS_LEARNING] ?? 0;
-        $unlearned = max($total - $mastered - $learning, 0);
+        // 習得・学習中・未学習の数は LearningStats で計算する（ホームと共通）
+        [
+            'total' => $total,
+            'mastered' => $mastered,
+            'learning' => $learning,
+            'unlearned' => $unlearned,
+        ] = (new LearningStats($request->user()->id))->progress();
 
         $masteredPercent = $total > 0 ? round($mastered / $total * 100) : 0;
         $learningPercent = $total > 0 ? round($learning / $total * 100) : 0;

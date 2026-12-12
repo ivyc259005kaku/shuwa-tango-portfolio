@@ -1,32 +1,100 @@
 @extends('layouts.app')
 
+@section('title', 'ホーム')
+@section('nav', 'home')
+
 @section('content')
-<div class="max-w-md mx-auto space-y-6">
+<div class="flex flex-col gap-5">
 
+    {{-- 上部：アプリ名・連続学習日数・見出し --}}
+    <header class="flex flex-col gap-1.5">
+        <div class="flex min-h-[26px] items-center justify-between">
+            <p class="text-[13px] tracking-[0.04em] text-ink-sub">手話単語学習</p>
+            @if ($streakDays >= 2)
+                <span class="pill">{{ $streakDays }}日連続で学習中</span>
+            @endif
+        </div>
+        <h1 class="heading text-[23px] leading-[1.45]">今日も少しずつ、<br>手話を覚えましょう</h1>
+    </header>
+
+    {{-- お知らせ（中断しました／出題できる問題がない など） --}}
     @if (session('status'))
-        <p class="text-center text-green-600 text-sm">{{ session('status') }}</p>
+        <p class="card px-4 py-3 text-sm" role="status">{{ session('status') }}</p>
     @endif
-
     @if (session('error'))
-        <p class="text-center text-red-600 text-sm">{{ session('error') }}</p>
+        <p class="flex items-center gap-2 rounded-2xl border border-ng-line bg-ng-bg px-4 py-3 text-sm text-ng-ink" role="alert">
+            <x-icon name="alert" class="size-5" />{{ session('error') }}
+        </p>
     @endif
 
-    <a href="{{ route('quiz.start') }}"
-       class="block bg-blue-500 text-white text-center py-4 text-lg tracking-wider font-semibold"
-       @if ($hasPausedQuiz)
-           onclick="return confirm('中断中の問題があります。新しく始めると中断中のデータは失われますが、よろしいですか？');"
-       @endif
-    >問題開始</a>
+    {{-- 進み具合カード --}}
+    @php
+        $chartLabel = "全{$progress['total']}語のうち、習得済み{$progress['mastered']}語、学習中{$progress['learning']}語、未学習{$progress['unlearned']}語";
+    @endphp
+    <section class="card flex items-center gap-5 p-5" aria-labelledby="progress-heading">
+        <h2 id="progress-heading" class="sr-only">進み具合</h2>
+        <x-ring-chart :total="$progress['total']" :label="$chartLabel" :segments="[
+            ['value' => $progress['mastered'], 'color' => 'var(--app-primary)'],
+            ['value' => $progress['learning'], 'color' => 'var(--app-chart-learning)'],
+        ]">
+            <p class="heading text-[26px] leading-none">{{ $progress['mastered'] }}<span class="text-[15px] text-ink-sub">/{{ $progress['total'] }}</span></p>
+            <p class="mt-1 text-[11px] text-ink-sub">習得</p>
+        </x-ring-chart>
 
-    @if ($hasPausedQuiz)
-        <a href="{{ route('quiz.resume') }}" class="block bg-yellow-400 text-gray-900 text-center py-4 text-lg tracking-wider font-semibold">
-            中断した問題を再開する
-        </a>
+        <dl class="flex flex-1 flex-col gap-2.5 text-sm">
+            @foreach ([
+                ['label' => '習得済み', 'value' => $progress['mastered'], 'dot' => 'bg-primary'],
+                ['label' => '学習中', 'value' => $progress['learning'], 'dot' => 'bg-chart-learning'],
+                ['label' => '未学習', 'value' => $progress['unlearned'], 'dot' => 'bg-chart-rest'],
+            ] as $row)
+                <div class="flex items-center gap-2">
+                    <span class="size-2.5 rounded-full {{ $row['dot'] }}" aria-hidden="true"></span>
+                    <dt class="flex-1">{{ $row['label'] }}</dt>
+                    <dd class="font-bold">{{ $row['value'] }}語</dd>
+                </div>
+            @endforeach
+        </dl>
+    </section>
+
+    {{-- クイズのボタン --}}
+    <div class="flex flex-col gap-2.5">
+        @if ($hasPausedQuiz)
+            <a href="{{ route('quiz.resume') }}" class="btn-primary">
+                <x-icon name="play" class="size-5" :stroke="2.2" />
+                続きから（{{ $pausedNext }} / {{ $pausedTotal }}問）
+            </a>
+            <a href="{{ route('quiz.start') }}" class="btn-secondary"
+               onclick="return confirm('中断中の問題があります。新しく始めると中断中のデータは失われますが、よろしいですか？');">
+                新しく始める
+            </a>
+        @else
+            <a href="{{ route('quiz.start') }}" class="btn-primary">
+                <x-icon name="play" class="size-5" :stroke="2.2" />
+                クイズを始める
+            </a>
+        @endif
+    </div>
+
+    {{-- 苦手な単語（データがなければ表示しない） --}}
+    @if ($weakSigns->isNotEmpty())
+        <section class="flex flex-col gap-3" aria-labelledby="weak-heading">
+            <div class="flex items-baseline justify-between">
+                <h2 id="weak-heading" class="heading text-[17px]">苦手な単語</h2>
+                <a href="{{ route('progress.weak-words') }}" class="link inline-flex min-h-11 items-center text-sm">すべて見る</a>
+            </div>
+            <ul class="grid grid-cols-2 gap-3 rounded-[20px] bg-accent-surface p-3">
+                @foreach ($weakSigns as $weak)
+                    @php $word = $weak['sign']->words->pluck('word')->implode(' / '); @endphp
+                    <li class="flex flex-col gap-2 rounded-2xl border border-line bg-card p-2.5">
+                        {{-- 2コマの横長の画像も切れないよう contain で表示する --}}
+                        <img src="{{ asset('storage/' . $weak['sign']->image_path) }}" alt="手話のイラスト：{{ $word }}"
+                             class="aspect-[4/3] w-full rounded-[10px] bg-illust-bg object-contain" loading="lazy">
+                        <p class="text-[15px] font-bold">{{ $word }}</p>
+                        <p><span class="pill">{{ $weak['misses'] }}回まちがえ</span></p>
+                    </li>
+                @endforeach
+            </ul>
+        </section>
     @endif
-
-    <a href="{{ route('progress.index') }}" class="block bg-lime-100 dark:bg-lime-800 border-2 border-lime-300 dark:border-lime-600 text-center py-4 text-lg tracking-wider font-semibold">学習進捗</a>
-    <a href="{{ route('progress.weak-words') }}" class="block bg-pink-100 dark:bg-pink-800 border-2 border-pink-300 dark:border-pink-600 text-center py-4 text-lg tracking-wider font-semibold">苦手単語一覧</a>
-
-    <a href="{{ route('account.index') }}" class="block bg-gray-100 dark:bg-gray-700 border-2 border-gray-300 dark:border-gray-600 text-center py-4 text-lg tracking-wider font-semibold text-gray-800 dark:text-gray-100">アカウント設定</a>
 </div>
 @endsection
