@@ -174,6 +174,7 @@ class QuizController extends Controller
         QuizResult::create([
             'user_id' => $request->user()->id,
             'sign_id' => $signId,
+            'quiz_option_id' => $selectedOption->id,
             'is_correct' => $isCorrect,
             'answered_at' => now(),
         ]);
@@ -224,23 +225,90 @@ class QuizController extends Controller
     }
 
     /**
-     * 結果表示
+     * 結果表示：点数と、まちがえた単語（あなたの答え）
+     * 再読み込みしても同じ結果を表示できるよう、最後の結果を quiz.last_result に残す
      */
     public function result(Request $request)
     {
-        $total = count($request->session()->get('quiz.queue', []));
-        $correct = $request->session()->get('quiz.correct', 0);
+        $queue = $request->session()->get('quiz.queue');
 
-        // 結果表示後はクイズセッション情報をクリア
-        $request->session()->forget(self::STATE_KEYS);
+        if ($queue !== null) {
+            $request->session()->put('quiz.last_result', [
+                'queue' => $queue,
+                'correct' => $request->session()->get('quiz.correct', 0),
+            ]);
 
-        // 最後まで終えたので中断データがあれば削除
-        QuizSession::where('user_id', $request->user()->id)->delete();
+            // 結果表示後はクイズセッション情報をクリア
+            $request->session()->forget(self::STATE_KEYS);
+
+            // 最後まで終えたので中断データがあれば削除
+            QuizSession::where('user_id', $request->user()->id)->delete();
+        }
+
+        $last = $request->session()->get('quiz.last_result');
+
+        if ($last === null) {
+            return redirect()->route('home');
+        }
+
+        $mistakes = $this->mistakes($request->user()->id, $last['queue']);
+
+        // 「まちがえた◯語を復習」で使う。利用者から ID を受け取らず、サーバー側に残しておく
+        $request->session()->put('quiz.review_ids', $mistakes->pluck('sign.id')->all());
 
         return view('quiz.result', [
-            'total' => $total,
-            'correct' => $correct,
+            'total' => count($last['queue']),
+            'correct' => $last['correct'],
+            'mistakes' => $mistakes,
         ]);
+    }
+
+    /**
+     * まちがえた単語だけで、もう一度クイズをする
+     */
+    public function review(Request $request)
+    {
+        $reviewIds = $request->session()->get('quiz.review_ids', []);
+
+        // 今も出題できる単語だけ（管理者が削除・編集している場合に備える）
+        $signIds = Sign::whereIn('id', $reviewIds)
+            ->whereHas('quizOptions', fn ($query) => $query->where('is_correct', true))
+            ->pluck('id')->shuffle()->values()->all();
+
+        if (empty($signIds)) {
+            return redirect()->route('home')->with('error', '復習する単語がありません。');
+        }
+
+        QuizSession::where('user_id', $request->user()->id)->delete();
+        $request->session()->forget(['quiz.review_ids', 'quiz.last_result']);
+        $this->beginQuiz($request, $signIds, 0, 0);
+
+        return redirect()->route('quiz.question');
+    }
+
+    /**
+     * 出題した単語のうち、まちがえたもの（その単語への最新の回答が不正解）と、選んだ答え
+     */
+    private function mistakes(int $userId, array $queue)
+    {
+        $latest = QuizResult::with('quizOption')
+            ->where('user_id', $userId)
+            ->whereIn('sign_id', $queue)
+            ->orderByDesc('answered_at')
+            ->orderByDesc('id')
+            ->get()
+            ->unique('sign_id')
+            ->keyBy('sign_id');
+
+        $signs = Sign::with(['words', 'quizOptions'])->whereIn('id', $queue)->get()->keyBy('id');
+
+        return collect($queue)
+            ->filter(fn ($signId) => $signs->has($signId) && $latest->has($signId) && ! $latest[$signId]->is_correct)
+            ->map(fn ($signId) => [
+                'sign' => $signs[$signId],
+                'chosen' => $latest[$signId]->quizOption?->word,
+            ])
+            ->values();
     }
 
     /**

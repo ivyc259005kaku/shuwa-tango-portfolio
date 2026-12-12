@@ -51,6 +51,8 @@ Route::middleware('auth')->group(function () {
     Route::post('/quiz/answer', [QuizController::class, 'answer'])->name('quiz.answer');
     Route::get('/quiz/next', [QuizController::class, 'next'])->name('quiz.next');
     Route::get('/quiz/result', [QuizController::class, 'result'])->name('quiz.result');
+    // まちがえた単語だけで復習（単語の ID は session から取る）
+    Route::post('/quiz/review', [QuizController::class, 'review'])->name('quiz.review');
     
      // 一般ユーザー：学習進捗
     Route::get('/progress', [ProgressController::class, 'index'])->name('progress.index');

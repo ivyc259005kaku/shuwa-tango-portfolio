@@ -12,6 +12,7 @@ class QuizResult extends Model
     protected $fillable = [
         'user_id',
         'sign_id',
+        'quiz_option_id', // 選んだ選択肢（選択肢が削除されたら null）
         'is_correct',
         'answered_at',
     ];
@@ -35,5 +36,13 @@ class QuizResult extends Model
     public function sign()
     {
         return $this->belongsTo(Sign::class);
+    }
+
+    /**
+     * 選んだ選択肢（管理者が選択肢を削除・編集すると null になる）
+     */
+    public function quizOption()
+    {
+        return $this->belongsTo(QuizOption::class);
     }
 }
