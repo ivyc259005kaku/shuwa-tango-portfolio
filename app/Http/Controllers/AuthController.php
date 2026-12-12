@@ -9,10 +9,25 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\ValidationException;
 use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Support\Facades\Password;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 
 class AuthController extends Controller
 {
+    /** ロックするまでに許すログイン失敗回数 */
+    private const MAX_LOGIN_ATTEMPTS = 5;
+
+    /** ロックする秒数 */
+    private const LOGIN_LOCKOUT_SECONDS = 60;
+
+    /**
+     * ログイン試行回数を数えるためのキー（メールアドレス＋IPアドレス）
+     */
+    private function loginThrottleKey(Request $request): string
+    {
+        return 'login|'.Str::transliterate(Str::lower((string) $request->input('email'))).'|'.$request->ip();
+    }
+
     /**
      * ログイン画面表示
      */
@@ -31,11 +46,26 @@ class AuthController extends Controller
             'password' => ['required'],
         ]);
 
+        // ブルートフォース対策：同じ「メールアドレス＋IP」で失敗が続いたら一定時間ロックする
+        $throttleKey = $this->loginThrottleKey($request);
+
+        if (RateLimiter::tooManyAttempts($throttleKey, self::MAX_LOGIN_ATTEMPTS)) {
+            $seconds = RateLimiter::availableIn($throttleKey);
+
+            throw ValidationException::withMessages([
+                'email' => "ログインの試行回数が多すぎます。{$seconds}秒後にもう一度お試しください。",
+            ]);
+        }
+
         if (! Auth::attempt($credentials)) {
+            RateLimiter::hit($throttleKey, self::LOGIN_LOCKOUT_SECONDS);
+
             throw ValidationException::withMessages([
                 'email' => 'メールアドレスまたはパスワードが正しくありません。',
             ]);
         }
+
+        RateLimiter::clear($throttleKey);
 
         $request->session()->regenerate();
 
@@ -66,12 +96,13 @@ class AuthController extends Controller
             'password' => ['required', 'confirmed', 'min:8'],
         ]);
 
-        $user = User::create([
+        $user = new User([
             'name' => $validated['name'],
             'email' => $validated['email'],
             'password' => Hash::make($validated['password']),
-            'role' => 'user', // 新規登録画面からは常に一般ユーザーとして作成
         ]);
+        $user->role = 'user'; // 新規登録画面からは常に一般ユーザーとして作成（role は $fillable に含めていない）
+        $user->save();
 
         Auth::login($user);
 
@@ -109,13 +140,11 @@ class AuthController extends Controller
             'email' => ['required', 'email'],
         ]);
 
-        $status = Password::sendResetLink($request->only('email'));
+        // 登録の有無・再送信制限のどの結果でも同じ文を返す
+        // （結果ごとに文を変えると、他人のメールアドレスが登録済みか調べられてしまうため）
+        Password::sendResetLink($request->only('email'));
 
-        if ($status === Password::RESET_LINK_SENT) {
-            return back()->with('status', 'パスワード再設定用のリンクを送信しました。');
-        }
-
-        return back()->withErrors(['email' => 'このメールアドレスは登録されていません。']);
+        return back()->with('status', 'ご入力のメールアドレスが登録されている場合は、パスワード再設定用のリンクを送信しました。');
     }
 
     /**

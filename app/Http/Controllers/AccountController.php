@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 class AccountController extends Controller
@@ -29,9 +30,15 @@ class AccountController extends Controller
             ])->errorBag('updatePassword');
         }
 
-        $user->update([
-            'password' => Hash::make($request->password),
-        ]);
+        // パスワードが変わると、ほかの端末のセッションは auth.session ミドルウェアで無効になる
+        // （bootstrap/app.php の authenticateSessions()）。「ログイン状態を保存」用のトークンも作り直す。
+        $user->forceFill([
+            'password' => $request->password, // hashed キャストで自動的にハッシュ化される
+            'remember_token' => Str::random(60),
+        ])->save();
+
+        // この端末はログインしたまま、セッションIDだけ新しくする
+        $request->session()->regenerate();
 
         return redirect()->route('account.index')->with('status', 'パスワードを変更しました。');
     }

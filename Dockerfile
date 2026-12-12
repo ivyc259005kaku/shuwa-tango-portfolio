@@ -18,6 +18,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 # PHP拡張のインストール
 RUN docker-php-ext-install pdo_mysql mbstring exif pcntl bcmath gd zip
 
+# PHPの設定（アップロード上限など）
+COPY docker/php/uploads.ini /usr/local/etc/php/conf.d/uploads.ini
+
 # Composerのインストール
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 

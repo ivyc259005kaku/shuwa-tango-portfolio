@@ -21,7 +21,8 @@ class User extends Authenticatable
         'name',
         'email',
         'password',
-        'role', // 追加：一般ユーザー/管理者の区別
+        // role（一般ユーザー/管理者の区別）は、権限昇格を防ぐため一括代入の対象にしない。
+        // 設定するときは $user->role = ... のように直接代入する。
     ];
 
     /**

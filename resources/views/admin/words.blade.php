@@ -28,7 +28,7 @@
             <div class="flex gap-6">
                 <div class="w-64 h-64 bg-white flex flex-col items-center justify-center border text-gray-800">
                     <span class="text-lg mb-4">イラスト</span>
-                    <input type="file" name="image" accept="image/*">
+                    <input type="file" name="image" accept="image/png,image/jpeg,image/webp">
                 </div>
 
                 <div class="flex-1 bg-white p-4 text-gray-800">
@@ -124,7 +124,7 @@
                     @method('PUT')
 
                     <label class="block text-sm mb-1">画像を差し替える（任意）</label>
-                    <input type="file" name="image" accept="image/*" class="mb-3">
+                    <input type="file" name="image" accept="image/png,image/jpeg,image/webp" class="mb-3">
 
                     <p class="mb-1 text-sm">単語の意味</p>
                     <div id="word-fields-{{ $sign->id }}">

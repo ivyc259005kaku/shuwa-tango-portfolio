@@ -3,7 +3,35 @@
 @source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
 @source '../../storage/framework/views/*.php';
 
-@theme {
-    --font-sans: 'Instrument Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
-        'Segoe UI Symbol', 'Noto Color Emoji';
+/*
+ * ダークモード：<html> に dark クラスが付いているときに dark: のスタイルを使う
+ * （画面右上のボタンで切り替え、localStorage に保存している）
+ */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/*
+ * 授業版は Tailwind v3 の CDN を使っていたので、v4 で変わった初期値を v3 と同じにする
+ * （Tailwind 公式の移行ガイドにある互換用のスタイル）
+ */
+@layer base {
+    /* 色を指定していない border を、v3 と同じ薄いグレーにする（v4 は文字色になる） */
+    *,
+    ::after,
+    ::before,
+    ::backdrop,
+    ::file-selector-button {
+        border-color: var(--color-gray-200, currentcolor);
+    }
+
+    /* プレースホルダーの色を v3 と同じにする */
+    input::placeholder,
+    textarea::placeholder {
+        color: var(--color-gray-400);
+    }
+
+    /* ボタンにマウスを乗せたときのカーソルを v3 と同じ「指」にする */
+    button:not(:disabled),
+    [role='button']:not(:disabled) {
+        cursor: pointer;
+    }
 }

@@ -15,6 +15,9 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias([
             'admin' => \App\Http\Middleware\EnsureUserIsAdmin::class,
         ]);
+
+        // パスワードが変わったら、ほかの端末のログインを無効にする（auth.session を web ルート全体に適用）
+        $middleware->authenticateSessions();
     })
     
     ->withExceptions(function (Exceptions $exceptions): void {
