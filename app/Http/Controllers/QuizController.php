@@ -107,6 +107,11 @@ class QuizController extends Controller
      */
     public function question(Request $request)
     {
+        // 出題順のうち、管理者が削除した単語は飛ばす（中断・再開をはさんだ場合など）
+        if ($this->removeDeletedSigns($request) === 'empty') {
+            return redirect()->route('home')->with('error', '出題できる問題がなくなりました。新しく始めてください。');
+        }
+
         [$queue, $index] = $this->currentState($request);
 
         if ($queue === null) {
@@ -149,6 +154,11 @@ class QuizController extends Controller
         $validated = $request->validate([
             'option_id' => ['required', 'integer', 'exists:quiz_options,id'],
         ]);
+
+        // 答えようとした問題の単語が削除されていたら、問題の画面へ戻す（そこで飛ばす）
+        if ($this->removeDeletedSigns($request) !== 'unchanged') {
+            return redirect()->route('quiz.question');
+        }
 
         [$queue, $index] = $this->currentState($request);
 
@@ -324,6 +334,59 @@ class QuizController extends Controller
         }
 
         return [$queue, $index];
+    }
+
+    /**
+     * 出題順から、削除された（または正解の選択肢がなくなった）単語を取り除く
+     *
+     * - 取り除くのは「今の問題」と「これから出る問題」だけ。答え終わった問題は、正解数と合うように残す
+     *   （結果画面のまちがえた単語の一覧では、削除された単語は表示しない）
+     * - 今の問題に答えたあとで単語が削除された場合は、その問題も取り除き、正解数からも引く
+     *   （回答の記録も単語といっしょに削除されているため）
+     *
+     * @return string 'unchanged'（変更なし）/ 'changed'（取り除いた）/ 'empty'（出題できる問題がなくなった）
+     */
+    private function removeDeletedSigns(Request $request): string
+    {
+        [$queue, $index] = $this->currentState($request);
+
+        if ($queue === null || $index >= count($queue)) {
+            return 'unchanged';
+        }
+
+        $playable = Sign::whereIn('id', $queue)
+            ->whereHas('quizOptions', fn ($query) => $query->where('is_correct', true))
+            ->pluck('id')
+            ->flip();
+
+        $upcoming = array_slice($queue, $index);
+        $remaining = array_values(array_filter($upcoming, fn ($id) => $playable->has($id)));
+
+        if (count($remaining) === count($upcoming)) {
+            return 'unchanged';
+        }
+
+        // 今の問題が取り除かれる場合、その問題への回答・選択肢の並びは使えない
+        if (! $playable->has($queue[$index])) {
+            $answer = $request->session()->get('quiz.last_answer');
+            if ($this->isAnswered($request, $index) && $answer['is_correct']) {
+                $request->session()->put('quiz.correct', max(0, $request->session()->get('quiz.correct', 0) - 1));
+            }
+            $request->session()->forget(['quiz.option_order', 'quiz.last_answer']);
+        }
+
+        $newQueue = array_merge(array_slice($queue, 0, $index), $remaining);
+
+        if (empty($newQueue)) {
+            $request->session()->forget(self::STATE_KEYS);
+            QuizSession::where('user_id', $request->user()->id)->delete();
+
+            return 'empty';
+        }
+
+        $request->session()->put('quiz.queue', $newQueue);
+
+        return 'changed';
     }
 
     /**
