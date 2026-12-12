@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\QuizOption;
+use App\Models\QuizResult;
 use App\Models\Sign;
 use App\Models\User;
 use Database\Seeders\AdminUserSeeder;
@@ -88,6 +89,82 @@ class SeederTest extends TestCase
             SignSeeder::$dataDir = $original;
             $this->assertSame(0, Sign::count());
         }
+    }
+
+    /** テスト用の signs.json と画像を一時フォルダに作り、そのフォルダで SignSeeder を実行する */
+    private function seedWith(array $entries): void
+    {
+        $dir = sys_get_temp_dir().'/sign-seeder-test-'.uniqid();
+        mkdir($dir.'/images', 0777, true);
+        foreach ($entries as $entry) {
+            file_put_contents($dir."/images/{$entry['id']}.png", 'png');
+        }
+        file_put_contents($dir.'/signs.json', json_encode($entries));
+
+        $original = SignSeeder::$dataDir;
+        SignSeeder::$dataDir = $dir;
+        try {
+            $this->seed(SignSeeder::class);
+        } finally {
+            SignSeeder::$dataDir = $original;
+        }
+    }
+
+    private function entry(string $id, string $word, array $options): array
+    {
+        return ['id' => $id, 'words' => [$word], 'options' => $options, 'correct' => 0, 'checked' => true];
+    }
+
+    public function test_rerun_keeps_unchanged_options_and_chosen_answers(): void
+    {
+        $entries = [$this->entry('01', 'ありがとう', ['ありがとう', 'すみません', 'こんにちは', 'お願い'])];
+        $this->seedWith($entries);
+
+        $sign = Sign::firstOrFail();
+        $wrong = $sign->quizOptions()->where('word', 'すみません')->firstOrFail();
+        $user = User::factory()->create();
+        $result = QuizResult::create(['user_id' => $user->id, 'sign_id' => $sign->id, 'quiz_option_id' => $wrong->id, 'is_correct' => false, 'answered_at' => now()]);
+        $optionIds = $sign->quizOptions()->orderBy('id')->pluck('id')->all();
+
+        // 単語を追加して再実行しても、既存の単語の選択肢は作り直さない
+        $entries[] = $this->entry('09', '名前', ['名前', 'お金', '自分', '好き']);
+        $this->seedWith($entries);
+
+        $this->assertSame(2, Sign::count());
+        $this->assertSame($optionIds, $sign->quizOptions()->orderBy('id')->pluck('id')->all());
+        $this->assertSame($wrong->id, $result->fresh()->quiz_option_id, '「あなたの答え」が消えない');
+    }
+
+    public function test_rerun_updates_changed_options(): void
+    {
+        $this->seedWith([$this->entry('01', 'ありがとう', ['ありがとう', 'すみません', 'こんにちは', 'お願い'])]);
+        $this->seedWith([$this->entry('01', 'ありがとう', ['ありがとう', 'すみません', 'こんにちは', 'さようなら'])]);
+
+        $this->assertSame(['ありがとう', 'すみません', 'こんにちは', 'さようなら'], Sign::firstOrFail()->quizOptions()->orderBy('id')->pluck('word')->all());
+    }
+
+    public function test_replacing_word_with_history_stops_before_changes(): void
+    {
+        $this->seedWith([$this->entry('07', '（お金が）安い', ['（お金が）安い', '落ちる', '拾う', '持っていく'])]);
+        $sign = Sign::firstOrFail();
+        QuizResult::create(['user_id' => User::factory()->create()->id, 'sign_id' => $sign->id, 'is_correct' => true, 'answered_at' => now()]);
+
+        try {
+            $this->seedWith([$this->entry('07', '茶', ['茶', '水', 'コーヒー', '牛乳'])]);
+            $this->fail('止まるはず');
+        } catch (RuntimeException $e) {
+            $this->assertStringContainsString('先に「（お金が）安い」を削除してから実行してください', $e->getMessage());
+        }
+
+        $this->assertSame(['（お金が）安い'], $sign->words()->pluck('word')->all(), 'DBは変わっていない');
+    }
+
+    public function test_replacing_word_without_history_is_allowed(): void
+    {
+        $this->seedWith([$this->entry('07', '（お金が）安い', ['（お金が）安い', '落ちる', '拾う', '持っていく'])]);
+        $this->seedWith([$this->entry('07', '茶', ['茶', '水', 'コーヒー', '牛乳'])]);
+
+        $this->assertSame(['茶'], Sign::firstOrFail()->words()->pluck('word')->all());
     }
 
     public function test_admin_seeder_creates_admin_from_config(): void

@@ -3,8 +3,10 @@
 namespace Database\Seeders;
 
 use App\Models\QuizOption;
+use App\Models\QuizResult;
 use App\Models\Sign;
 use App\Models\SignWord;
+use App\Models\UserProgress;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -15,7 +17,10 @@ use RuntimeException;
  *
  * - database/seeders/data/signs.json を読み、"checked": true（作者が手話として確認済み）のものだけを登録する
  * - 画像は data/images/NN.png（tools/add_arrows.py で仕上げたもの）を public ディスクの signs/NN.png にコピーする
- * - 何度実行しても同じ結果になる（同じ画像パスの単語は作り直す）
+ * - 何度実行しても同じ結果になる（同じ画像パスの単語は更新する。重複して登録しない）
+ * - 単語・選択肢は、signs.json と違うときだけ作り直す（回答の記録の「あなたの答え」＝quiz_option_id を消さないため）
+ * - 登録済みの画像の単語を別の単語に入れかえる場合、その単語に回答の記録があれば止める
+ *   （古い単語の記録が新しい単語の記録に見えてしまうため。先に管理画面などで古い単語を削除する）
  */
 class SignSeeder extends Seeder
 {
@@ -27,6 +32,7 @@ class SignSeeder extends Seeder
     public function run(): void
     {
         $entries = $this->loadEntries();
+        $this->assertNoWordReplacedWithHistory($entries);
 
         DB::transaction(function () use ($entries) {
             foreach ($entries as $entry) {
@@ -95,20 +101,66 @@ class SignSeeder extends Seeder
             ['source' => self::SOURCE],
         );
 
-        // 単語と選択肢は作り直す（signs.json を直して再実行したときに反映されるように）
-        $sign->words()->delete();
-        $sign->quizOptions()->delete();
-
-        foreach ($entry['words'] as $word) {
-            SignWord::create(['sign_id' => $sign->id, 'word' => $word]);
+        // 単語と選択肢は、signs.json と違うときだけ作り直す
+        if ($this->currentWords($sign) !== array_values($entry['words'])) {
+            $sign->words()->delete();
+            foreach ($entry['words'] as $word) {
+                SignWord::create(['sign_id' => $sign->id, 'word' => $word]);
+            }
         }
 
-        foreach (array_values($entry['options']) as $index => $word) {
-            QuizOption::create([
-                'sign_id' => $sign->id,
-                'word' => $word,
-                'is_correct' => $index === $entry['correct'],
-            ]);
+        if ($this->currentOptions($sign) !== $this->expectedOptions($entry)) {
+            $sign->quizOptions()->delete();
+            foreach ($this->expectedOptions($entry) as [$word, $isCorrect]) {
+                QuizOption::create(['sign_id' => $sign->id, 'word' => $word, 'is_correct' => $isCorrect]);
+            }
         }
+    }
+
+    /**
+     * 登録済みの画像の単語が signs.json で別の単語に変わっていて、その単語に回答の記録があれば止める（DBを変更する前に確認する）
+     */
+    private function assertNoWordReplacedWithHistory(array $entries): void
+    {
+        foreach ($entries as $entry) {
+            $sign = Sign::where('image_path', "signs/{$entry['id']}.png")->first();
+
+            if ($sign === null || $this->currentWords($sign) === array_values($entry['words'])) {
+                continue;
+            }
+
+            if (QuizResult::where('sign_id', $sign->id)->exists() || UserProgress::where('sign_id', $sign->id)->exists()) {
+                $old = implode('、', $this->currentWords($sign));
+                $new = implode('、', $entry['words']);
+                throw new RuntimeException(
+                    "signs.json {$entry['id']}: 登録済みの「{$old}」が「{$new}」に変わっていますが、「{$old}」には回答の記録があります。"
+                    .'そのまま入れかえると、古い記録が新しい単語の記録に見えてしまいます。先に「'.$old.'」を削除してから実行してください。'
+                );
+            }
+        }
+    }
+
+    /** @return list<string> */
+    private function currentWords(Sign $sign): array
+    {
+        return $sign->words()->orderBy('id')->pluck('word')->all();
+    }
+
+    /** @return list<array{0: string, 1: bool}> */
+    private function currentOptions(Sign $sign): array
+    {
+        return $sign->quizOptions()->orderBy('id')->get()
+            ->map(fn ($option) => [$option->word, (bool) $option->is_correct])
+            ->all();
+    }
+
+    /** @return list<array{0: string, 1: bool}> */
+    private function expectedOptions(array $entry): array
+    {
+        return array_map(
+            fn ($word, $index) => [$word, $index === $entry['correct']],
+            array_values($entry['options']),
+            array_keys(array_values($entry['options'])),
+        );
     }
 }
