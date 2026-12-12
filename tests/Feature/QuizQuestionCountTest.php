@@ -56,7 +56,7 @@ class QuizQuestionCountTest extends TestCase
 
         $this->assertCount(10, $queue);
         $this->assertCount(10, array_unique($queue), '同じ単語が2回出題されないこと');
-        $this->actingAs($this->user)->get('/quiz/question')->assertSee('1 / 10 問');
+        $this->actingAs($this->user)->get('/quiz/question')->assertSeeText('全10問中 1 / 10');
     }
 
     public function test_ten_questions_when_exactly_ten_signs(): void
@@ -74,7 +74,7 @@ class QuizQuestionCountTest extends TestCase
 
         $this->assertCount(3, $queue);
         $this->assertEqualsCanonicalizing(Sign::pluck('id')->all(), $queue, '登録されている3語がすべて出題されること');
-        $this->actingAs($this->user)->get('/quiz/question')->assertSee('1 / 3 問');
+        $this->actingAs($this->user)->get('/quiz/question')->assertSeeText('全3問中 1 / 3');
     }
 
     public function test_quiz_with_fewer_signs_can_be_finished(): void
@@ -87,9 +87,13 @@ class QuizQuestionCountTest extends TestCase
             $signId = session('quiz.queue')[session('quiz.index')];
             $correct = QuizOption::where('sign_id', $signId)->where('is_correct', true)->firstOrFail();
 
+            // 回答後は問題画面へリダイレクトし、そこで回答後の画面を表示する（PRG）
             $this->actingAs($this->user)->post('/quiz/answer', ['option_id' => $correct->id])
+                ->assertRedirect(route('quiz.question'));
+            $this->actingAs($this->user)->get('/quiz/question')
                 ->assertOk()
-                ->assertSee("{$i} / 3 問");
+                ->assertSee('正解！')
+                ->assertSeeText("全3問中 {$i} / 3");
 
             $this->actingAs($this->user)->get('/quiz/next')
                 ->assertRedirect($i < 3 ? route('quiz.question') : route('quiz.result'));

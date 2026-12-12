@@ -2,17 +2,29 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\QuizOption;
 use App\Models\QuizResult;
 use App\Models\QuizSession;
 use App\Models\Sign;
 use App\Models\UserProgress;
 use Illuminate\Http\Request;
 
+/**
+ * 4択クイズ
+ *
+ * 進行状況は session に持つ：
+ *   quiz.queue        出題順（sign_id の配列）
+ *   quiz.index        今の問題の番号（0から）
+ *   quiz.correct      正解数
+ *   quiz.option_order 今の問題の選択肢の表示順（['index' => 番号, 'ids' => [...]]）。回答の前後で並びを変えないため
+ *   quiz.last_answer  今の問題への回答（['index' => 番号, 'option_id' => ..., 'is_correct' => ...]）。
+ *                     同じ問題に2回答えても記録・採点しない（再読み込み・戻るによる二重回答の防止）
+ */
 class QuizController extends Controller
 {
     /** 1回のクイズの出題数（登録されている単語がこれより少ないときは、その数だけ出題する） */
     public const QUESTION_COUNT = 10;
+
+    private const STATE_KEYS = ['quiz.queue', 'quiz.index', 'quiz.correct', 'quiz.option_order', 'quiz.last_answer'];
 
     /**
      * クイズ開始：登録済みのイラストをシャッフルして、最大 QUESTION_COUNT 問の出題順をセッションに保存
@@ -33,9 +45,7 @@ class QuizController extends Controller
         // 中断中のクイズがあれば破棄して新規開始
         QuizSession::where('user_id', $request->user()->id)->delete();
 
-        $request->session()->put('quiz.queue', $signIds);
-        $request->session()->put('quiz.index', 0);
-        $request->session()->put('quiz.correct', 0);
+        $this->beginQuiz($request, $signIds, 0, 0);
 
         return redirect()->route('quiz.question');
     }
@@ -51,19 +61,30 @@ class QuizController extends Controller
             return redirect()->route('home')->with('error', '中断中の問題はありません。');
         }
 
-        $request->session()->put('quiz.queue', $quizSession->queue);
-        $request->session()->put('quiz.index', $quizSession->current_index);
-        $request->session()->put('quiz.correct', $quizSession->correct_count);
+        $this->beginQuiz($request, $quizSession->queue, $quizSession->current_index, $quizSession->correct_count);
 
         return redirect()->route('quiz.question');
     }
 
     /**
      * 中断する：現在の進行状況をDBに保存し、ホームへ戻る
+     * 回答済みの問題で中断したときは、次の問題から再開する（同じ問題を2回解かないように）
      */
     public function pause(Request $request)
     {
         [$queue, $index] = $this->currentState($request);
+
+        if ($queue !== null && $this->isAnswered($request, $index)) {
+            $index++;
+
+            // 最後の問題に答えたあとで中断したときは、結果画面へ進む
+            if ($index >= count($queue)) {
+                $request->session()->put('quiz.index', $index);
+                $request->session()->forget(['quiz.option_order', 'quiz.last_answer']);
+
+                return redirect()->route('quiz.result');
+            }
+        }
 
         if ($queue !== null && $index < count($queue)) {
             QuizSession::updateOrCreate(
@@ -76,13 +97,13 @@ class QuizController extends Controller
             );
         }
 
-        $request->session()->forget(['quiz.queue', 'quiz.index', 'quiz.correct']);
+        $request->session()->forget(self::STATE_KEYS);
 
         return redirect()->route('home')->with('status', '問題を中断しました。続きから再開できます。');
     }
 
     /**
-     * 問題表示
+     * 問題表示（回答済みなら、回答後の画面を表示する）
      */
     public function question(Request $request)
     {
@@ -97,18 +118,31 @@ class QuizController extends Controller
         }
 
         $sign = Sign::with('quizOptions')->findOrFail($queue[$index]);
-        $options = $sign->quizOptions->shuffle()->values();
+        $options = $this->orderedOptions($request, $sign, $index);
 
-        return view('quiz.question', [
+        $view = [
             'sign' => $sign,
             'options' => $options,
             'current' => $index + 1,
             'total' => count($queue),
-        ]);
+        ];
+
+        if ($this->isAnswered($request, $index)) {
+            $answer = $request->session()->get('quiz.last_answer');
+
+            return view('quiz.answer', $view + [
+                'selectedId' => $answer['option_id'],
+                'isCorrect' => $answer['is_correct'],
+                'correctWord' => optional($sign->quizOptions->firstWhere('is_correct', true))->word,
+                'isLast' => ($index + 1) >= count($queue),
+            ]);
+        }
+
+        return view('quiz.question', $view);
     }
 
     /**
-     * 回答受付：結果をquiz_resultsに記録し、user_progressを更新
+     * 回答受付：結果をquiz_resultsに記録し、user_progressを更新して、回答後の画面へ
      */
     public function answer(Request $request)
     {
@@ -122,6 +156,11 @@ class QuizController extends Controller
             return redirect()->route('quiz.start');
         }
 
+        // すでに答えた問題（再読み込み・戻るなど）は、記録も採点もしない
+        if ($this->isAnswered($request, $index)) {
+            return redirect()->route('quiz.question');
+        }
+
         $signId = $queue[$index];
         $sign = Sign::with('quizOptions')->findOrFail($signId);
         $selectedOption = $sign->quizOptions->firstWhere('id', (int) $validated['option_id']);
@@ -131,7 +170,6 @@ class QuizController extends Controller
         }
 
         $isCorrect = (bool) $selectedOption->is_correct;
-        $correctOption = $sign->quizOptions->firstWhere('is_correct', true);
 
         QuizResult::create([
             'user_id' => $request->user()->id,
@@ -149,17 +187,18 @@ class QuizController extends Controller
             $request->session()->put('quiz.correct', $request->session()->get('quiz.correct', 0) + 1);
         }
 
-        return view('quiz.answer', [
-            'isCorrect' => $isCorrect,
-            'correctWord' => optional($correctOption)->word,
-            'current' => $index + 1,
-            'total' => count($queue),
-            'isLast' => ($index + 1) >= count($queue),
+        $request->session()->put('quiz.last_answer', [
+            'index' => $index,
+            'option_id' => $selectedOption->id,
+            'is_correct' => $isCorrect,
         ]);
+
+        // 回答後の画面は GET で表示する（再読み込みしても回答が再送されないように）
+        return redirect()->route('quiz.question');
     }
 
     /**
-     * 次の問題へ進む
+     * 次の問題へ進む（答えていない問題は飛ばせない）
      */
     public function next(Request $request)
     {
@@ -169,8 +208,13 @@ class QuizController extends Controller
             return redirect()->route('quiz.start');
         }
 
+        if ($index < count($queue) && ! $this->isAnswered($request, $index)) {
+            return redirect()->route('quiz.question');
+        }
+
         $nextIndex = $index + 1;
         $request->session()->put('quiz.index', $nextIndex);
+        $request->session()->forget(['quiz.option_order', 'quiz.last_answer']);
 
         if ($nextIndex >= count($queue)) {
             return redirect()->route('quiz.result');
@@ -188,7 +232,7 @@ class QuizController extends Controller
         $correct = $request->session()->get('quiz.correct', 0);
 
         // 結果表示後はクイズセッション情報をクリア
-        $request->session()->forget(['quiz.queue', 'quiz.index', 'quiz.correct']);
+        $request->session()->forget(self::STATE_KEYS);
 
         // 最後まで終えたので中断データがあれば削除
         QuizSession::where('user_id', $request->user()->id)->delete();
@@ -212,5 +256,49 @@ class QuizController extends Controller
         }
 
         return [$queue, $index];
+    }
+
+    /**
+     * クイズの進行状況を session に入れる（前のクイズの回答・表示順は消す）
+     */
+    private function beginQuiz(Request $request, array $queue, int $index, int $correct): void
+    {
+        $request->session()->forget(self::STATE_KEYS);
+        $request->session()->put('quiz.queue', $queue);
+        $request->session()->put('quiz.index', $index);
+        $request->session()->put('quiz.correct', $correct);
+    }
+
+    /**
+     * 今の問題に回答済みか
+     */
+    private function isAnswered(Request $request, ?int $index): bool
+    {
+        $answer = $request->session()->get('quiz.last_answer');
+
+        return $index !== null && is_array($answer) && $answer['index'] === $index;
+    }
+
+    /**
+     * 選択肢を表示順に並べる。順番は問題ごとに1回だけシャッフルして session に保存し、
+     * 再読み込みや回答後の画面でも同じ並びにする
+     */
+    private function orderedOptions(Request $request, Sign $sign, int $index)
+    {
+        $saved = $request->session()->get('quiz.option_order');
+        $currentIds = $sign->quizOptions->pluck('id')->sort()->values()->all();
+
+        $isValid = is_array($saved)
+            && $saved['index'] === $index
+            && collect($saved['ids'])->sort()->values()->all() === $currentIds;
+
+        if (! $isValid) {
+            $saved = ['index' => $index, 'ids' => $sign->quizOptions->pluck('id')->shuffle()->values()->all()];
+            $request->session()->put('quiz.option_order', $saved);
+        }
+
+        $byId = $sign->quizOptions->keyBy('id');
+
+        return collect($saved['ids'])->map(fn ($id) => $byId[$id])->values();
     }
 }
