@@ -19,6 +19,8 @@ signs.json の設定（1語ぶん）:
   "crops"    : [[...], [...]]             … コマごとに切り取り範囲を変えるとき（省略時は "crop" を共通で使う）
   "whiteout" : {"01": [[左, 上, 右, 下]]}  … 元画像のうち、白で塗りつぶす範囲（人物以外に写り込んだ文字などを消す）
   "arrows"   : [...]                      … 矢印（下記）。"frame": 0 で 1コマ目（①）に描く（省略時 0）
+  "manual"   : true                       … 作者が手作業で仕上げた画像（images/<id>.png をそのまま使う）。
+                                            このツールでは書き出さない（上書きしない）。"frames" には元にした raw の名前を記録しておく
 
 矢印の座標はすべて「切り取って正方形にしたあとのコマ」に対する割合（0.0〜1.0、左上が (0, 0)）。
   {"type": "straight", "from": [x, y], "to": [x, y]}           … 1回動く
@@ -298,6 +300,8 @@ def main():
             continue
         if args.grid:
             grid(e, path.parent, Path(args.grid))
+        elif e.get("manual"):
+            print(f"- {e['id']} {e['words'][0]}: 手作業で仕上げた画像なのでスキップ（images/{e['id']}.png は変えない）")
         else:
             process(e, path.parent)
 

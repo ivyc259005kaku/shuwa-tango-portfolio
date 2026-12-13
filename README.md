@@ -158,6 +158,7 @@ docker compose exec db sh -c 'mysqldump -u root -p"$MYSQL_ROOT_PASSWORD" "$MYSQL
   - 1回の動き＝矢印1本、くり返す動き＝同じ向きの矢印を平行に2本
   - 色はピンク（#E8467C）に白いふち。顔や襟にかからない位置に描く
   - 動きの「はじめ」と「おわり」を見せたい単語は、2枚の画像を左右に並べて①②の番号を付ける
+  - 07「茶」の矢印は作者が Canva で手作業で追加しました。`signs.json` で `"manual": true` とし、`tools/add_arrows.py` を実行し直しても上書きしないようにしています
 - 画像は `database/seeders/data/images/` に、単語ごとの設定（切り取り範囲・矢印の座標・選択肢）は `database/seeders/data/signs.json` にあります。Gemini の生成した元画像は GitHub には入れていません。
 
 ## 制作で工夫した点

@@ -149,20 +149,9 @@
     ],
     "correct": 0,
     "checked": true,
-    "frames": ["11"],
-    "crop": [0.165, 0.03, 0.835, 0.695],
-    "arrows": [
-      {
-        "type": "straight",
-        "from": [0.385, 0.58],
-        "to": [0.385, 0.75],
-        "stack": 2,
-        "stack_gap": 0.035,
-        "width": 16,
-        "head_width": 4,
-        "head_length": 0.5
-      }
-    ]
+    "manual": true,
+    "frames": ["07_canva"],
+    "arrows": []
   },
   {
     "id": "08",
