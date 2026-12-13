@@ -102,6 +102,56 @@ class PageRenderTest extends TestCase
         $this->assertStringContainsString('<span class="sm:hidden">管理</span><span class="hidden sm:inline">管理画面</span>', $html);
     }
 
+    public function test_admin_word_card(): void
+    {
+        $admin = User::factory()->create();
+        $admin->forceFill(['role' => 'admin'])->save();
+        $sign = $this->createSign('ありがとう', 'signs/01.png');
+
+        $html = $this->actingAs($admin)->get('/admin/words')->assertOk()->getContent();
+
+        // 単語名は見出し、正解の札だけ緑で「(正解)」付き
+        $this->assertStringContainsString('<h3 id="sign-title-'.$sign->id.'"', $html);
+        $this->assertSame(1, substr_count($html, '(正解)'));
+        $this->assertMatchesRegularExpression('/<li class="[^"]*bg-ok-bg[^"]*">.*?ありがとう\(正解\)\s*<\/li>/s', $html);
+        $this->assertStringNotContainsString('ありがとうはずれA(正解)', $html);
+
+        // 削除は確認を出してから、POST＋DELETE＋CSRF で送る（確認文の単語名は JS の文字列として安全に埋め込む）
+        $action = preg_quote(route('admin.words.destroy', $sign), '/');
+        $this->assertMatchesRegularExpression(
+            '/<form method="POST" action="'.$action.'"\s+onsubmit="return confirm\(\'「ありがとう」を削除しますか？[^"]*\'\);">\s*'
+            .'<input type="hidden" name="_token"[^>]*>\s*<input type="hidden" name="_method" value="DELETE">/u',
+            $html
+        );
+
+        // 編集ボタンは開閉の状態を伝える
+        $this->assertStringContainsString('aria-expanded="false" aria-controls="edit-form-'.$sign->id.'"', $html);
+
+        // 編集フォームの画像欄：今の画像を表示し、「画像を差し替える」ボタン（label）の中にファイル選択がある
+        $this->assertMatchesRegularExpression(
+            '/<img src="'.preg_quote(\App\Models\Sign::imageUrlFor('signs/01.png'), '/').'" alt="今のイラスト：ありがとう" data-preview/u',
+            $html
+        );
+        $this->assertMatchesRegularExpression(
+            '/<label [^>]*>\s*画像を差し替える\s*<input type="file" name="image" accept="image\/png,image\/jpeg,image\/webp"[^>]*data-image-input/u',
+            $html
+        );
+        $this->assertStringContainsString('aria-describedby="image-status-'.$sign->id.'"', $html);
+    }
+
+    public function test_admin_delete_confirm_escapes_word(): void
+    {
+        $admin = User::factory()->create();
+        $admin->forceFill(['role' => 'admin'])->save();
+        $this->createSign('A"\'<b>');
+
+        $html = $this->actingAs($admin)->get('/admin/words')->assertOk()->getContent();
+
+        // 単語名に記号があっても、onsubmit の属性や JS の文字列を壊さない
+        $this->assertStringNotContainsString('<b>', $html);
+        $this->assertMatchesRegularExpression('/onsubmit="return confirm\(\'[^"\'<>]*\'\);"/', $html);
+    }
+
     public function test_admin_header_without_arigatou_sign(): void
     {
         $admin = User::factory()->create();
