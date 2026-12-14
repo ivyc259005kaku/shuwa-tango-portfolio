@@ -15,3 +15,6 @@ storage/framework/cache/*
 storage/framework/sessions/*
 storage/framework/views/*
 public/storage
+# ビルド結果は Dockerfile.prod の中で作り直す（手元の古いビルドを持ち込まない）
+public/build
+public/hot

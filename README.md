@@ -117,6 +117,50 @@ docker compose exec db sh -c 'mysqldump -u root -p"$MYSQL_ROOT_PASSWORD" "$MYSQL
 
 `backup.sql` には個人情報が含まれるため、GitHub にはアップロードしないでください（`.gitignore` で `*.sql` を除外しています）。
 
+## 本番環境へのデプロイ（AWS Lightsail）
+
+本番用には、開発用とは別に `Dockerfile.prod` と `docker-compose.prod.yml` を用意しています。
+
+| | 開発用 | 本番用 |
+|---|---|---|
+| コード | フォルダをコンテナにつなぐ（保存するとすぐ反映） | イメージの中に入れる（作り直す＝デプロイ） |
+| 外に出すポート | 8000（アプリ）、127.0.0.1 の 3306・8080 | **80（アプリ）だけ** |
+| phpMyAdmin | あり | **なし** |
+| Composer | 開発用パッケージも入れる | `--no-dev`（テスト用などは入れない） |
+| CSS・JavaScript | Node.js のコンテナで手動ビルド | イメージを作るときに自動でビルド（Node.js は本番のイメージに残らない） |
+| PHP の設定 | 開発用 | `php.ini-production`、OPcache 有効 |
+
+- コードは root の持ち物にして、アプリ（PHP-FPM の一般ユーザー）からは書き換えられないようにしています。書き込めるのは `storage` と `bootstrap/cache` だけです。
+- コンテナを起動するたびに `php artisan optimize`（設定・ルート・画面のキャッシュ）を自動で実行します。
+- サーバーは Ubuntu 24.04、Docker は公式リポジトリから入れたもの（`docker compose` が使えるもの）を前提にしています。メモリ 2GB のサーバーでは、ビルド中のメモリ不足を防ぐため swap（2GB）を作っています。
+- ファイアウォールで開けるのは 22（SSH）と 80（HTTP）だけです。MySQL のポートは外に出していません。
+
+```bash
+# 1. リポジトリを取得
+git clone https://github.com/ivyc259005kaku/shuwa-tango-portfolio.git
+cd shuwa-tango-portfolio
+
+# 2. 本番用の .env を作る（他の人に読まれないようにする）
+#    APP_ENV=production、APP_DEBUG=false、APP_URL、DB のパスワード（ランダムな値）、
+#    ADMIN_EMAIL・ADMIN_PASSWORD を設定する
+cp .env.example .env
+chmod 600 .env
+
+# 3. イメージを作って起動
+sudo docker compose -f docker-compose.prod.yml up -d --build
+
+# 4. アプリケーションキーを作り、.env の APP_KEY に書く
+sudo docker compose -f docker-compose.prod.yml exec app php artisan key:generate --show
+
+# 5. .env を変えたら app を作り直して反映する（キャッシュも作り直される）
+sudo docker compose -f docker-compose.prod.yml up -d --force-recreate app
+
+# 6. テーブルの作成と初期データの登録（本番では --force が必要）
+sudo docker compose -f docker-compose.prod.yml exec app php artisan migrate --seed --force
+```
+
+コードを更新したときは、`git pull` のあとに `sudo docker compose -f docker-compose.prod.yml up -d --build` でイメージを作り直します。テーブルの変更があれば `php artisan migrate --force` も実行します。
+
 ## セキュリティ対応
 
 授業版からの主な更新内容です。

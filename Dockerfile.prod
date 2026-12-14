@@ -1,0 +1,88 @@
+# 本番環境用のイメージ（開発用は Dockerfile）。
+# コードをイメージの中に入れるので、「イメージを作り直す＝デプロイ」になる。
+# 使い方：docker compose -f docker-compose.prod.yml build --pull
+#
+# 3つの段階（ステージ）で作る
+#   1. assets … Node.js で CSS・JavaScript をビルドする（Node.js は本番のイメージには残らない）
+#   2. app    … PHP-FPM。開発用パッケージを入れずに composer install する
+#   3. web    … nginx。public/ とビルド結果だけを入れる
+
+# ---------------------------------------------------------------
+# 1. フロントエンドのビルド（Vite / Tailwind CSS）
+# ---------------------------------------------------------------
+FROM node:24-alpine AS assets
+
+WORKDIR /app
+
+# 依存パッケージを先に入れる（package*.json が変わらなければキャッシュが使われる）
+# .npmrc の ignore-scripts=true で、パッケージのインストールスクリプトは実行しない
+COPY package.json package-lock.json .npmrc ./
+RUN npm ci
+
+# Tailwind CSS がテンプレートなどからクラス名を探すので、ソース一式をコピーする
+COPY . .
+RUN npm run build
+
+# ---------------------------------------------------------------
+# 2. アプリケーション（PHP-FPM）
+# ---------------------------------------------------------------
+# PHP 8.4 系の最新パッチ版（開発用の Dockerfile と同じ版にそろえる）
+FROM php:8.4.28-fpm AS app
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        libpng-dev \
+        libonig-dev \
+        libxml2-dev \
+        libzip-dev \
+        unzip \
+    && rm -rf /var/lib/apt/lists/*
+
+# PHP 拡張（開発用と同じもの＋本番の高速化のための OPcache）
+RUN docker-php-ext-install pdo_mysql mbstring exif pcntl bcmath gd zip opcache
+
+# PHP 標準の本番向け設定を使い、その上に自分の設定を重ねる
+RUN mv "$PHP_INI_DIR/php.ini-production" "$PHP_INI_DIR/php.ini"
+COPY docker/php/uploads.ini /usr/local/etc/php/conf.d/uploads.ini
+COPY docker/php/opcache-prod.ini /usr/local/etc/php/conf.d/opcache-prod.ini
+
+COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
+
+# PHP-FPM を動かす一般ユーザー（サーバーの ubuntu ユーザーと同じ UID/GID）
+ARG UID=1000
+ARG GID=1000
+RUN groupadd -g ${GID} app && useradd -u ${UID} -g app -m -s /bin/bash app
+
+WORKDIR /var/www
+
+# 開発用パッケージ（テスト・コード整形など）は入れない
+ENV COMPOSER_ALLOW_SUPERUSER=1
+COPY composer.json composer.lock ./
+RUN composer install --no-dev --no-scripts --no-autoloader --prefer-dist --no-interaction --no-progress
+
+COPY . .
+COPY --from=assets /app/public/build public/build
+
+# コードは root の持ち物のままにして、アプリ（app ユーザー）からは書き換えられないようにする。
+# 書き込みが必要な storage と bootstrap/cache だけ app ユーザーの持ち物にする。
+# public/storage のリンク（php artisan storage:link と同じもの）はここで作っておく。
+RUN composer dump-autoload --optimize --no-dev --no-interaction \
+    && ln -s /var/www/storage/app/public public/storage \
+    && chown -R app:app storage bootstrap/cache
+
+USER app
+
+# 起動のたびに設定・ルート・画面のキャッシュを作り直してから PHP-FPM を動かす
+# （.env を変えたあとは、コンテナを作り直せば反映される）
+CMD ["sh", "-c", "php artisan optimize && exec php-fpm"]
+
+# ---------------------------------------------------------------
+# 3. Web サーバー（nginx）
+# ---------------------------------------------------------------
+# 安定版（stable）を固定する（開発用の docker-compose.yml と同じ版）
+FROM nginx:1.30.9-alpine AS web
+
+# 設定は開発用と同じものを使う（セキュリティ用のヘッダーなども同じ）
+COPY docker/nginx/default.conf /etc/nginx/conf.d/default.conf
+
+# 画像・CSS・JavaScript などの静的なファイル（PHP は app コンテナが実行する）
+COPY --from=app /var/www/public /var/www/public

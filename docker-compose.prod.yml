@@ -1,0 +1,93 @@
+# 本番環境用の構成です（開発用は docker-compose.yml）。
+# 使い方：docker compose -f docker-compose.prod.yml up -d --build
+#
+# 開発用との違い
+#   - コードはボリュームでつながず、イメージの中に入れる（Dockerfile.prod）
+#   - 外に公開するのは nginx の 80 番だけ。MySQL のポートは外に出さない
+#   - phpMyAdmin は起動しない
+# DB のユーザー名・パスワードは .env から読み込みます（このファイルには書きません）。
+name: shuwa-portfolio-prod
+
+# コンテナのログが増え続けてディスクがいっぱいにならないようにする
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile.prod
+      target: app
+    image: shuwa-portfolio-app:prod
+    container_name: shuwa-portfolio-prod-app
+    restart: unless-stopped
+    volumes:
+      # .env はイメージに入れず、読み取り専用で渡す
+      - ./.env:/var/www/.env:ro
+      # アップロードした画像・ログを残す
+      - shuwa-portfolio-storage:/var/www/storage
+    networks:
+      - shuwa-portfolio-network
+    depends_on:
+      db:
+        condition: service_healthy
+    logging: *logging
+
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile.prod
+      target: web
+    image: shuwa-portfolio-web:prod
+    container_name: shuwa-portfolio-prod-web
+    restart: unless-stopped
+    ports:
+      - "80:80"
+    volumes:
+      # /storage/... の画像を配信するため（読み取り専用）
+      - shuwa-portfolio-storage:/var/www/storage:ro
+    networks:
+      - shuwa-portfolio-network
+    depends_on:
+      - app
+    logging: *logging
+
+  db:
+    # MySQL 8.0 は 2026-04 でサポート終了のため 8.4 LTS を使う
+    image: mysql:8.4
+    container_name: shuwa-portfolio-prod-db
+    restart: unless-stopped
+    # メモリ 2GB のサーバーなので、性能測定用の機能を止めてメモリを節約する
+    command: ["--performance-schema=OFF"]
+    environment:
+      MYSQL_DATABASE: ${DB_DATABASE}
+      MYSQL_USER: ${DB_USERNAME}
+      MYSQL_PASSWORD: ${DB_PASSWORD}
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD}
+    # ports は書かない（app コンテナからだけ、内部のネットワークで接続する）
+    volumes:
+      - shuwa-portfolio-prod-db-data:/var/lib/mysql
+    networks:
+      - shuwa-portfolio-network
+    healthcheck:
+      # 起動が終わって接続を受け付けるようになるまで、app を起動しない
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "--silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+    logging: *logging
+
+networks:
+  shuwa-portfolio-network:
+    name: shuwa-portfolio-prod-network
+    driver: bridge
+
+volumes:
+  shuwa-portfolio-prod-db-data:
+    name: shuwa-portfolio-prod-db-data
+  shuwa-portfolio-storage:
+    name: shuwa-portfolio-prod-storage
