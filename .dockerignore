@@ -3,6 +3,9 @@
 .env
 .env.*
 !.env.example
+*.pem
+*.key
+*.crt
 backup.sql
 *.sql
 *.pptx

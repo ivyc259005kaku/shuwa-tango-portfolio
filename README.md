@@ -124,7 +124,8 @@ docker compose exec db sh -c 'mysqldump -u root -p"$MYSQL_ROOT_PASSWORD" "$MYSQL
 | | 開発用 | 本番用 |
 |---|---|---|
 | コード | フォルダをコンテナにつなぐ（保存するとすぐ反映） | イメージの中に入れる（作り直す＝デプロイ） |
-| 外に出すポート | 8000（アプリ）、127.0.0.1 の 3306・8080 | **80（アプリ）だけ** |
+| 外に出すポート | 8000（アプリ）、127.0.0.1 の 3306・8080 | **443（HTTPS）と 80（https:// への切り替えだけ）** |
+| nginx の設定 | `docker/nginx/default.conf` | `docker/nginx/prod.conf.template`・`cloudflare-realip.conf` |
 | phpMyAdmin | あり | **なし** |
 | Composer | 開発用パッケージも入れる | `--no-dev`（テスト用などは入れない） |
 | CSS・JavaScript | Node.js のコンテナで手動ビルド | イメージを作るときに自動でビルド（Node.js は本番のイメージに残らない） |
@@ -133,7 +134,24 @@ docker compose exec db sh -c 'mysqldump -u root -p"$MYSQL_ROOT_PASSWORD" "$MYSQL
 - コードは root の持ち物にして、アプリ（PHP-FPM の一般ユーザー）からは書き換えられないようにしています。書き込めるのは `storage` と `bootstrap/cache` だけです。
 - コンテナを起動するたびに `php artisan optimize`（設定・ルート・画面のキャッシュ）を自動で実行します。
 - サーバーは Ubuntu 24.04、Docker は公式リポジトリから入れたもの（`docker compose` が使えるもの）を前提にしています。メモリ 2GB のサーバーでは、ビルド中のメモリ不足を防ぐため swap（2GB）を作っています。
-- ファイアウォールで開けるのは 22（SSH）と 80（HTTP）だけです。MySQL のポートは外に出していません。
+- ファイアウォールで開けるのは 22（SSH）・80（HTTP）・443（HTTPS）だけです。MySQL・phpMyAdmin のポートは外に出していません。
+
+### HTTPS（Cloudflare）
+
+公開アドレスは https://shuwa.larakaku-works.com です。ドメインは Cloudflare で管理し、プロキシ（オレンジの雲）を通しています。
+
+```
+利用者 ──HTTPS──▶ Cloudflare ──HTTPS（Origin CA 証明書）──▶ nginx ──▶ PHP-FPM（Laravel）
+```
+
+- **証明書**：Cloudflare の Origin CA 証明書（無料・有効期間15年）を使っています。Let's Encrypt と違って自動更新の仕組みがいらず、API トークンも不要です。Cloudflare を通したときだけ信頼される証明書なので、Cloudflare の SSL/TLS は **Full (strict)** にしています（Flexible にすると、http:// への切り替えがくり返されて開けなくなります）。
+- **証明書の置き場所**：サーバーの `/etc/ssl/shuwa-origin/`（`origin.pem`・`origin.key`）。root だけが読めるようにし、nginx のコンテナに読み取り専用でつないでいます。GitHub にもイメージにも入れません（`.gitignore`・`.dockerignore` で `*.pem`・`*.key` を除外）。
+- **証明書の期限**：作成から15年。期限が近づいたら、Cloudflare で作り直して同じ場所に置き、`sudo docker compose -f docker-compose.prod.yml restart web` で読み込み直します。
+- **http:// で開いたとき**：nginx が https:// に 301 で切り替えます（Cloudflare の「常に HTTPS を使用」でも切り替えています）。
+- **決めたドメイン以外は応答しない**：IP アドレスで直接開いたときなどは、nginx が何も返さずに接続を切ります。HTTPS では証明書も見せません。
+- **Laravel が HTTPS を正しく判断する**：TLS は nginx で終わり、nginx が PHP に `HTTPS=on` を渡すので、Laravel は TrustProxies を使わなくても HTTPS と判断できます。
+- **利用者の本当の IP**：Cloudflare を通すと接続元が Cloudflare のサーバーになり、ログインの回数制限（メールアドレスと IP で数える）で関係のない人どうしが同じ IP として扱われてしまいます。そこで nginx の `real_ip` で、**接続元が Cloudflare の IP 範囲のときだけ** `CF-Connecting-IP` を本当の IP として使います。Laravel で「すべてのプロキシを信用する」（`trustProxies(at: '*')`）にすると、ヘッダーを偽って IP をごまかせるので、そうしていません。
+- **Cookie**：`SESSION_SECURE_COOKIE=true` で HTTPS のときだけ送り、名前は `SESSION_COOKIE=shuwa_session` にしています。
 
 ```bash
 # 1. リポジトリを取得
@@ -141,25 +159,36 @@ git clone https://github.com/ivyc259005kaku/shuwa-tango-portfolio.git
 cd shuwa-tango-portfolio
 
 # 2. 本番用の .env を作る（他の人に読まれないようにする）
-#    APP_ENV=production、APP_DEBUG=false、APP_URL、DB のパスワード（ランダムな値）、
-#    ADMIN_EMAIL・ADMIN_PASSWORD を設定する
+#    APP_ENV=production、APP_DEBUG=false、APP_URL=https://shuwa.larakaku-works.com、
+#    SESSION_SECURE_COOKIE=true、DB のパスワード（ランダムな値）、ADMIN_EMAIL・ADMIN_PASSWORD を設定する
 cp .env.example .env
 chmod 600 .env
 
-# 3. イメージを作って起動
+# 3. Cloudflare の Origin CA 証明書と秘密鍵を置く（中身は Cloudflare の画面からコピーして貼り付ける）
+sudo mkdir -p /etc/ssl/shuwa-origin
+sudo nano /etc/ssl/shuwa-origin/origin.pem
+sudo nano /etc/ssl/shuwa-origin/origin.key
+sudo chmod 700 /etc/ssl/shuwa-origin
+sudo chmod 600 /etc/ssl/shuwa-origin/origin.pem /etc/ssl/shuwa-origin/origin.key
+
+# 4. イメージを作って起動
 sudo docker compose -f docker-compose.prod.yml up -d --build
 
-# 4. アプリケーションキーを作り、.env の APP_KEY に書く
+# 5. アプリケーションキーを作り、.env の APP_KEY に書く
 sudo docker compose -f docker-compose.prod.yml exec app php artisan key:generate --show
 
-# 5. .env を変えたら app を作り直して反映する（キャッシュも作り直される）
+# 6. .env を変えたら app を作り直して反映する（キャッシュも作り直される）
 sudo docker compose -f docker-compose.prod.yml up -d --force-recreate app
 
-# 6. テーブルの作成と初期データの登録（本番では --force が必要）
+# 7. テーブルの作成と初期データの登録（本番では --force が必要）
 sudo docker compose -f docker-compose.prod.yml exec app php artisan migrate --seed --force
+
+# 8. 管理者ができたら、.env の ADMIN_PASSWORD を空に戻す（パスワードをファイルに残さない）
 ```
 
 コードを更新したときは、`git pull` のあとに `sudo docker compose -f docker-compose.prod.yml up -d --build` でイメージを作り直します。テーブルの変更があれば `php artisan migrate --force` も実行します。
+
+`ADMIN_PASSWORD` を空にしたあとは、`db:seed`（全部）は管理者を作るところでエラーになります。単語を追加するときは `php artisan db:seed --class=SignSeeder --force` を使います。
 
 ## セキュリティ対応
 
@@ -191,6 +220,13 @@ sudo docker compose -f docker-compose.prod.yml exec app php artisan migrate --se
 ### 公開する環境での注意（`.env.example` にも記載）
 - `APP_ENV=production`、`APP_DEBUG=false` にする（`true` のままだと、エラー画面に設定値や SQL などの内部情報が表示される）
 - HTTPS で公開するときは `SESSION_SECURE_COOKIE=true` にする
+- 管理者を作ったあとは `ADMIN_PASSWORD` を空に戻す
+
+### 本番公開での対応
+- **HTTPS 化**：Cloudflare（Full (strict)）と Origin CA 証明書で、利用者からサーバーまでのすべての区間を暗号化。http:// は https:// に切り替え（詳しくは「HTTPS（Cloudflare）」）
+- **IP アドレスでの直接アクセスを拒否**：決めたドメイン以外では応答せず、証明書も見せない
+- **ログインの回数制限が正しく働くように**：Cloudflare の IP 範囲から来たときだけ本当の IP を使う（IP をいつわられない）
+- **秘密の値を残さない**：証明書の秘密鍵はサーバーの root だけが読める場所に置き、管理者のパスワードは作成後に `.env` から消している
 
 ## 画像について
 
@@ -218,7 +254,11 @@ sudo docker compose -f docker-compose.prod.yml exec app php artisan migrate --se
 
 - 単語の追加（イラストの作成と、手話としての確認を続ける）
 - 動画への対応（手の動きをより正確に伝える）
-- 外部への公開（AWS など。HTTPS、本番用の設定、メール送信の設定）
+- メール送信の設定（パスワード再設定のメールを本番で送れるようにする）
+- HSTS（ブラウザに HTTPS だけで開くよう覚えさせる設定）の導入（HTTPS が安定してから）
+- 証明書の期限（作成から15年）の管理
+
+※ 外部への公開は完了しました（AWS Lightsail・Cloudflare・HTTPS。https://shuwa.larakaku-works.com）。
 
 ## ライセンス
 

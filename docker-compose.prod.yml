@@ -3,7 +3,7 @@
 #
 # 開発用との違い
 #   - コードはボリュームでつながず、イメージの中に入れる（Dockerfile.prod）
-#   - 外に公開するのは nginx の 80 番だけ。MySQL のポートは外に出さない
+#   - 外に公開するのは nginx の 80・443 番だけ（80 は https:// への切り替えだけ）。MySQL のポートは外に出さない
 #   - phpMyAdmin は起動しない
 # DB のユーザー名・パスワードは .env から読み込みます（このファイルには書きません）。
 name: shuwa-portfolio-prod
@@ -46,9 +46,15 @@ services:
     restart: unless-stopped
     ports:
       - "80:80"
+      - "443:443"
+    environment:
+      # このドメインで来たときだけアプリを表示する（IP アドレスで直接開いても応答しない）
+      NGINX_SERVER_NAME: shuwa.larakaku-works.com
     volumes:
       # /storage/... の画像を配信するため（読み取り専用）
       - shuwa-portfolio-storage:/var/www/storage:ro
+      # Cloudflare の Origin CA 証明書と秘密鍵（サーバーにだけ置く。GitHub・イメージには入れない）
+      - /etc/ssl/shuwa-origin:/etc/nginx/certs:ro
     networks:
       - shuwa-portfolio-network
     depends_on:

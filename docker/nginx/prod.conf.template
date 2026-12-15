@@ -1,0 +1,81 @@
+# 本番用の nginx 設定（開発用は default.conf）。
+# nginx の公式イメージが起動時に ${NGINX_SERVER_NAME} を docker-compose.prod.yml の値に置きかえ、
+# /etc/nginx/conf.d/default.conf として使う。
+#
+# 通信の流れ：利用者 →（HTTPS）→ Cloudflare →（HTTPS：Origin CA 証明書）→ この nginx → PHP-FPM
+# Cloudflare の SSL/TLS は「Full (strict)」にすること（Flexible だとリダイレクトがくり返される）。
+
+# ---------------------------------------------------------------
+# 決めたドメイン以外（IP アドレスで直接開いた場合など）は応答しない
+# ---------------------------------------------------------------
+server {
+    listen 80 default_server;
+    server_tokens off;
+    return 444;    # 何も返さずに接続を切る（nginx 独自のコード）
+}
+
+server {
+    listen 443 ssl default_server;
+    # 証明書を見せずに TLS の接続を断る（証明書からドメイン名を知られないようにする）
+    ssl_reject_handshake on;
+}
+
+# ---------------------------------------------------------------
+# http:// で来たら https:// に切り替える
+# ---------------------------------------------------------------
+server {
+    listen 80;
+    server_name ${NGINX_SERVER_NAME};
+    server_tokens off;
+    return 301 https://$host$request_uri;
+}
+
+# ---------------------------------------------------------------
+# アプリ本体（HTTPS）
+# ---------------------------------------------------------------
+server {
+    listen 443 ssl;
+    http2 on;
+    server_name ${NGINX_SERVER_NAME};
+    index index.php index.html;
+    root /var/www/public;
+
+    # Cloudflare の Origin CA 証明書（サーバーの /etc/ssl/shuwa-origin を読み取り専用でつなぐ）
+    # 証明書と秘密鍵は GitHub に入れない
+    ssl_certificate     /etc/nginx/certs/origin.pem;
+    ssl_certificate_key /etc/nginx/certs/origin.key;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_session_cache shared:SSL:10m;
+    ssl_session_timeout 1d;
+    ssl_session_tickets off;
+
+    # 画像アップロードの上限（アプリ側の検証は 5MB まで。既定の 1MB では足りない）
+    client_max_body_size 6m;
+
+    # nginx のバージョンをレスポンスやエラー画面に出さない
+    server_tokens off;
+
+    # セキュリティ用のレスポンスヘッダー（開発用と同じ）
+    # （location で add_header を書くと、ここの設定が引き継がれなくなるので注意）
+    # HSTS（Strict-Transport-Security）は HTTPS が安定してから検討する
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header X-Frame-Options "SAMEORIGIN" always;
+    add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+
+    location / {
+        try_files $uri $uri/ /index.php?$query_string;
+    }
+
+    location ~ \.php$ {
+        fastcgi_pass app:9000;
+        fastcgi_index index.php;
+        fastcgi_param SCRIPT_FILENAME $document_root$fastcgi_script_name;
+        # fastcgi_params の中で HTTPS=on が PHP に渡されるので、
+        # Laravel は TrustProxies を使わなくても HTTPS で開かれたと正しく判断できる
+        include fastcgi_params;
+    }
+
+    location ~ /\.ht {
+        deny all;
+    }
+}
